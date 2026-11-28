@@ -1,5 +1,7 @@
 # Plataforma de Recrutamento
 
+**Navegação** · [Funcionalidades da API](#funcionalidades-da-api) · [Tecnologias](#tecnologias) · [Requisitos](#requisitos) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 API e interface demonstrativa para conectar candidatos, empresas e recrutadores. O repositório combina um frontend HTML/CSS/JavaScript com uma API Node.js/Express e persistência SQLite.
 
 > **Status:** projeto de portfólio em desenvolvimento. A interface usa a API para contas, candidaturas, busca e vagas salvas; ainda requer revisão e testes adicionais antes de uso público.
@@ -130,6 +132,20 @@ tests/documentation.test.js     # Consistência dos caminhos documentados
 
 O passo a passo da aplicação atual está em [`docs/guia-de-uso.md`](docs/guia-de-uso.md), incluindo instalação, cadastro de candidatos, busca, vagas salvas, candidaturas e diagnóstico de erros HTTP 401/403. A interface depende do servidor Express; não basta abrir `index.html` como arquivo local.
 
+## Operação local e testes
+
+| Comando | Finalidade |
+| --- | --- |
+| `npm ci` | Instalar dependências conforme o lockfile |
+| `npm start` | Executar `server.js` |
+| `npm run dev` | Executar com reinício automático em alterações |
+| `npm test` | Executar os testes Node em `tests/*.test.js` |
+| `npm run test:e2e` | Executar os testes de navegador Playwright, após preparar seus navegadores |
+
+O cadastro público cria candidatos. Para provisionar uma empresa, siga o [procedimento de provisionamento](docs/PROVISIONAMENTO.md) com acesso ao servidor e à mesma configuração de banco. Após a promoção, é necessário autenticar-se novamente para obter o novo papel no token. Não publique dados reais de candidatos ou credenciais nos logs de teste.
+
+Para depurar alterações, consulte também a [arquitetura](docs/arquitetura.md) e a [documentação técnica](docs/TECNICO.md).
+
 ## Auditoria técnica
 
 Consulte [`docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md`](docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md) para os achados iniciais, prioridades e verificações pendentes. A auditoria é estática; não considere os testes como aprovados até executá-los.
@@ -152,3 +168,9 @@ GitHub: https://github.com/juniordev830
 ## Validação e manutenção
 
 Para revisar alterações neste projeto, consulte o [guia técnico de validação](docs/GUIA_DE_VALIDACAO.md), com comandos, cenários de regressão e próximos incrementos.
+
+## Código e roteiro de estudo
+
+Como testaria o caso em que a conta é aceita, mas a entrega da mensagem precisa ser reagendada? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).
