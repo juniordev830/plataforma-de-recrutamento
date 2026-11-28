@@ -1,5 +1,7 @@
 # Plataforma de Recrutamento
 
+**Navegação** · [Funcionalidades da API](#funcionalidades-da-api) · [Tecnologias](#tecnologias) · [Requisitos](#requisitos) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 API e interface demonstrativa para conectar candidatos, empresas e recrutadores. O repositório combina um frontend HTML/CSS/JavaScript com uma API Node.js/Express e persistência SQLite.
 
 > **Status:** projeto de portfólio em desenvolvimento. A interface usa a API para contas, candidaturas, busca e vagas salvas; ainda requer revisão e testes adicionais antes de uso público.
@@ -166,3 +168,9 @@ GitHub: https://github.com/juniordev830
 ## Validação e manutenção
 
 Para revisar alterações neste projeto, consulte o [guia técnico de validação](docs/GUIA_DE_VALIDACAO.md), com comandos, cenários de regressão e próximos incrementos.
+
+## Código e roteiro de estudo
+
+Como testaria o caso em que a conta é aceita, mas a entrega da mensagem precisa ser reagendada? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).
