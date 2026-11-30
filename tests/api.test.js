@@ -583,3 +583,15 @@ test('privacy export contains only data owned by the authenticated candidate', a
   assert.deepEqual((await otherResponse.json()).savedJobs, []);
   assert.equal((await request(endpoint)).status, 401);
 });
+
+test('logout remains available after authenticated and write quotas are exhausted', async () => {
+  await resetAuthAttemptBuckets();
+  const { id, token } = await candidateFixture();
+  const headers = { Authorization: 'Bearer ' + token };
+  for (let i=0;i<120;i++) await app.locals.rateStore.consume('api-user',String(id),120,60000);
+  for (let i=0;i<30;i++) await app.locals.rateStore.consume('write-user',String(id),30,60000);
+  assert.equal((await request('/api/saved-jobs',{headers})).status,429);
+  assert.equal((await request('/api/logout',{method:'POST',headers})).status,200);
+  assert.equal((await request('/api/saved-jobs',{headers})).status,401);
+  await resetAuthAttemptBuckets();
+});
