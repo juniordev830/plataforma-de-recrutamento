@@ -2,9 +2,14 @@ name: API CI
 
 on:
   push:
+    tags: ['v*']
     branches: [main, "hardening/**"]
   pull_request:
     branches: [main]
+
+  schedule:
+    - cron: '41 7 * * 2'
+  workflow_dispatch:
 
 permissions:
   contents: read
