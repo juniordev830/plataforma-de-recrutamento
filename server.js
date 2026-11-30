@@ -290,7 +290,7 @@ function resetAuthAttemptBuckets() {
   return rateStore.clear();
 }
 
-async function authMiddleware(req, res, next) {
+async function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Token ausente ou inválido.' });
@@ -325,14 +325,19 @@ async function authMiddleware(req, res, next) {
     }
     req.user = user;
     req.session = { digest: tokenDigest, expiresAt: decoded.exp };
-    return userLimiter(req, res, next);
+    return next();
   } catch (error) {
     console.error('Erro ao validar conta:', error.message);
     return res.status(500).json({ message: 'Não foi possível validar a sessão.' });
   }
 }
 
-app.post('/api/logout', authMiddleware, writeLimiter, async (req, res) => {
+function authMiddleware(req, res, next) {
+  return authenticate(req, res, () => userLimiter(req, res, next));
+}
+
+// Revocation must not depend on the account's ordinary request or write budget.
+app.post('/api/logout', authenticate, async (req, res) => {
   try {
     await run('INSERT OR IGNORE INTO revoked_tokens (digest, expiresAt) VALUES (?, ?)',
       [req.session.digest, req.session.expiresAt]);
