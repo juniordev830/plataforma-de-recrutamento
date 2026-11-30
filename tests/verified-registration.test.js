@@ -26,6 +26,7 @@ before(async () => {
 });
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
+  await app.locals.rateStore.close();
   await new Promise((resolve, reject) => db.close(error => error ? reject(error) : resolve()));
   fs.rmSync(scratch, { recursive: true, force: true });
 });

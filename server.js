@@ -7,6 +7,7 @@ const path = require('path');
 const os = require('node:os');
 const fs = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
+const { createRateStore, createLimiter } = require('./rate-limits');
 const { createVerifiedRegistration, validDeliveryAddress } = require('./registration');
 require('dotenv').config();
 
@@ -23,6 +24,21 @@ const DB_DIR = process.env.DATABASE_DIR || path.join(os.homedir(), '.plataforma-
 fs.mkdirSync(DB_DIR, { recursive: true, mode: 0o700 });
 const DB_PATH = process.env.DATABASE_PATH || path.join(DB_DIR, 'database.sqlite');
 
+// O proxy é desabilitado por padrão; nunca aceite X-Forwarded-For de clientes.
+const trustedProxy = process.env.TRUSTED_PROXY_CIDRS?.split(',').map(x=>x.trim()).filter(Boolean);
+if (trustedProxy?.length) app.set('trust proxy', trustedProxy);
+const rateStore = createRateStore(process.env.RATE_LIMIT_DATABASE_PATH || `${DB_PATH}.limits`, JWT_SECRET);
+app.locals.rateStore = rateStore;
+const limit = (scope, count, window, identity) => createLimiter(rateStore, scope, count, window, identity);
+const publicLimiter = limit('api-ip', 600, 60_000);
+const authAttemptLimiter = limit('auth-ip', 20, 15*60_000);
+const accountIdentity = req => typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0,254) : 'invalid-account';
+const loginAccountLimiter = limit('login-account', 10, 15*60_000, accountIdentity);
+const registerAccountLimiter = limit('register-account', 8, 15*60_000, accountIdentity);
+const userLimiter = limit('api-user',120,60_000,req=>String(req.user.id));
+const writeLimiter = limit('write-user',30,60_000,req=>String(req.user.id));
+const exportLimiter = limit('export-user',3,15*60_000,req=>String(req.user.id));
+
 app.disable('x-powered-by');
 // Baseline response hardening; CSP requires a separate review of inline frontend assets.
 app.use((req, res, next) => {
@@ -33,7 +49,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cors({
-  exposedHeaders: ['X-Total-Count', 'X-Page-Limit', 'X-Page-Offset'],
+  exposedHeaders: ['X-Total-Count', 'X-Page-Limit', 'X-Page-Offset', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'RateLimit-Policy', 'Retry-After'],
   origin(origin, callback) {
     if (!origin) return callback(null, true);
     const allowed = (process.env.CORS_ORIGIN || 'http://localhost:3001,http://127.0.0.1:3001,http://localhost:5173,http://127.0.0.1:5173')
@@ -41,6 +57,7 @@ app.use(cors({
     return callback(null, allowed.includes(origin));
   }
 }));
+app.use('/api',publicLimiter);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -269,36 +286,11 @@ async function verifyPassword(password, storedHash) {
   return match;
 }
 
-// Lightweight in-memory throttle for public authentication endpoints.
-// Use a shared store (for example Redis) when deploying multiple instances.
-const authAttemptBuckets = new Map();
 function resetAuthAttemptBuckets() {
-  authAttemptBuckets.clear();
-}
-function authAttemptLimiter(req, res, next) {
-  const now = Date.now();
-  const key = req.ip || req.socket.remoteAddress || 'unknown';
-  let bucket = authAttemptBuckets.get(key);
-  if (!bucket || now - bucket.startedAt >= 15 * 60 * 1000) {
-    bucket = { startedAt: now, count: 0 };
-    authAttemptBuckets.set(key, bucket);
-  }
-  bucket.count += 1;
-  if (bucket.count > 20) {
-    res.set('Retry-After', String(Math.ceil((15 * 60 * 1000 - (now - bucket.startedAt)) / 1000)));
-    return res.status(429).json({ message: 'Muitas tentativas. Tente novamente em alguns minutos.' });
-  }
-  // Bound memory usage by pruning expired buckets and limiting stored keys.
-  if (authAttemptBuckets.size > 10000) {
-    for (const [bucketKey, value] of authAttemptBuckets) {
-      if (now - value.startedAt >= 15 * 60 * 1000) authAttemptBuckets.delete(bucketKey);
-    }
-    if (authAttemptBuckets.size > 10000) authAttemptBuckets.delete(authAttemptBuckets.keys().next().value);
-  }
-  next();
+  return rateStore.clear();
 }
 
-async function authMiddleware(req, res, next) {
+async function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Token ausente ou inválido.' });
@@ -340,7 +332,12 @@ async function authMiddleware(req, res, next) {
   }
 }
 
-app.post('/api/logout', authMiddleware, async (req, res) => {
+function authMiddleware(req, res, next) {
+  return authenticate(req, res, () => userLimiter(req, res, next));
+}
+
+// Revocation must not depend on the account's ordinary request or write budget.
+app.post('/api/logout', authenticate, async (req, res) => {
   try {
     await run('INSERT OR IGNORE INTO revoked_tokens (digest, expiresAt) VALUES (?, ?)',
       [req.session.digest, req.session.expiresAt]);
@@ -362,7 +359,7 @@ const registration = createVerifiedRegistration({
   run, get, hashPassword, secret: JWT_SECRET, enabled: verifyRegistration, env: process.env
 });
 
-app.post('/api/register', authAttemptLimiter, async (req, res) => {
+app.post('/api/register', authAttemptLimiter, registerAccountLimiter, async (req, res) => {
   try {
     const { name, email, password } = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
       ? req.body : {};
@@ -428,7 +425,7 @@ app.post('/api/register', authAttemptLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/login', authAttemptLimiter, async (req, res) => {
+app.post('/api/login', authAttemptLimiter, loginAccountLimiter, async (req, res) => {
   try {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = req.body?.password;
@@ -474,7 +471,7 @@ function parsePageParameter(value, fallback) {
   return typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : NaN;
 }
 
-app.get('/api/jobs', async (req, res) => {
+app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
   try {
     const { q, type, location, limit, offset } = req.query;
     const supportedTypes = ['fulltime', 'parttime', 'contract', 'internship', 'temporary'];
@@ -517,7 +514,7 @@ app.get('/api/jobs', async (req, res) => {
   }
 });
 
-app.post('/api/jobs', authMiddleware, async (req, res) => {
+app.post('/api/jobs', authMiddleware, writeLimiter, async (req, res) => {
   try {
     const user = req.user;
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
@@ -580,7 +577,7 @@ app.get('/api/saved-jobs', authMiddleware, requireCandidate, async (req, res) =>
   }
 });
 
-app.put('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, async (req, res) => {
+app.put('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, writeLimiter, async (req, res) => {
   const jobId = parseJobId(req.params.jobId);
   if (jobId === null) return res.status(400).json({ message: 'Informe uma vaga válida.' });
   try {
@@ -601,7 +598,7 @@ app.put('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, async (req, 
   }
 });
 
-app.delete('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, async (req, res) => {
+app.delete('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, writeLimiter, async (req, res) => {
   const jobId = parseJobId(req.params.jobId);
   if (jobId === null) return res.status(400).json({ message: 'Informe uma vaga válida.' });
   try {
@@ -613,7 +610,7 @@ app.delete('/api/saved-jobs/:jobId', authMiddleware, requireCandidate, async (re
   }
 });
 
-app.post('/api/applications', authMiddleware, async (req, res) => {
+app.post('/api/applications', authMiddleware, writeLimiter, async (req, res) => {
   try {
     if (req.user.role !== 'candidate') {
       return res.status(403).json({ message: 'Apenas candidatos podem se candidatar a vagas.' });
@@ -664,7 +661,7 @@ app.get('/api/applications', authMiddleware, async (req, res) => {
   }
 });
 
-app.get('/api/privacy/export', authMiddleware, requireCandidate, async (req, res) => {
+app.get('/api/privacy/export', authMiddleware, requireCandidate, exportLimiter, async (req, res) => {
   const limit = parsePageParameter(req.query.limit, 100);
   const offset = parsePageParameter(req.query.offset, 0);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
@@ -732,7 +729,7 @@ async function provisionCompany(email, companyName) {
   if (result.changes !== 1) throw new Error('Conta não encontrada. Cadastre a conta antes do provisionamento.');
 }
 function start() {
-  return initializeDatabase().then(() => {
+  return Promise.all([initializeDatabase(), rateStore.ready]).then(() => {
     const server = app.listen(PORT, HOST, () => {
       console.log(`Servidor iniciado em http://${HOST}:${PORT}`);
     });

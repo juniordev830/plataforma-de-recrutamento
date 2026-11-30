@@ -12,6 +12,7 @@ const repoRoot = path.resolve(__dirname, '..');
 const tempDir = fs.mkdtempSync(path.join(repoRoot, '.test-tmp-'));
 fs.copyFileSync(path.join(repoRoot, 'server.js'), path.join(tempDir, 'server.js'));
 fs.copyFileSync(path.join(repoRoot, 'registration.js'), path.join(tempDir, 'registration.js'));
+fs.copyFileSync(path.join(repoRoot, 'rate-limits.js'), path.join(tempDir, 'rate-limits.js'));
 fs.copyFileSync(path.join(repoRoot, 'index.html'), path.join(tempDir, 'index.html'));
 fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tempDir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 process.env.JWT_SECRET = 'test-only-secret-key-with-at-least-32-characters';
@@ -36,9 +37,10 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
+  await app.locals.rateStore.close();
   await new Promise((resolve, reject) => db.close((error) => error ? reject(error) : resolve()));
   fs.rmSync(tempDir, { recursive: true, force: true });
-  for (const suffix of ['', '-journal', '-wal', '-shm']) fs.rmSync(`${testDatabasePath}${suffix}`, { force: true });
+  for (const suffix of ['', '-journal', '-wal', '-shm', '.limits', '.limits-journal', '.limits-wal', '.limits-shm']) fs.rmSync(`${testDatabasePath}${suffix}`, { force: true });
 });
 
 async function request(route, options = {}) {
@@ -186,7 +188,7 @@ test('a permitted browser origin can read the jobs pagination headers', async ()
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   const exposed = response.headers.get('access-control-expose-headers') || '';
   assert.deepEqual(exposed.toLowerCase().split(',').map(value => value.trim()).sort(),
-    ['x-page-limit', 'x-page-offset', 'x-total-count']);
+    ['ratelimit-limit', 'ratelimit-policy', 'ratelimit-remaining', 'ratelimit-reset', 'retry-after', 'x-page-limit', 'x-page-offset', 'x-total-count']);
   assert.equal(response.headers.get('x-page-limit'), '1');
 });
 
@@ -491,7 +493,7 @@ test('applications reject coerced job identifiers such as arrays', async () => {
 
 
 test('password suffixes beyond bcrypt’s 72-byte boundary remain significant', async () => {
-  resetAuthAttemptBuckets();
+  await resetAuthAttemptBuckets();
   const email = `long-password-${randomUUID()}@example.com`;
   const prefix = 'a'.repeat(72);
   const password = prefix + '-original-suffix';
@@ -517,7 +519,7 @@ test('password suffixes beyond bcrypt’s 72-byte boundary remain significant', 
 });
 
 test('legacy bcrypt password hashes are upgraded after successful login', async () => {
-  resetAuthAttemptBuckets();
+  await resetAuthAttemptBuckets();
   const email = `legacy-password-${randomUUID()}@example.com`;
   const password = 'legacy-password-123';
   const legacyHash = await bcrypt.hash(password, 12);
@@ -541,7 +543,7 @@ test('legacy bcrypt password hashes are upgraded after successful login', async 
 });
 
 test('logout revoga somente o token apresentado e preserva outra sessão da conta', async () => {
-  resetAuthAttemptBuckets();
+  await resetAuthAttemptBuckets();
   const registration = await registerCandidate();
   const login = await request('/api/login', {
     method: 'POST',
@@ -580,4 +582,16 @@ test('privacy export contains only data owned by the authenticated candidate', a
   const otherResponse = await request(endpoint, { headers: { Authorization: 'Bearer ' + anotherCandidate.token } });
   assert.deepEqual((await otherResponse.json()).savedJobs, []);
   assert.equal((await request(endpoint)).status, 401);
+});
+
+test('logout remains available after authenticated and write quotas are exhausted', async () => {
+  await resetAuthAttemptBuckets();
+  const { id, token } = await candidateFixture();
+  const headers = { Authorization: 'Bearer ' + token };
+  for (let i=0;i<120;i++) await app.locals.rateStore.consume('api-user',String(id),120,60000);
+  for (let i=0;i<30;i++) await app.locals.rateStore.consume('write-user',String(id),30,60000);
+  assert.equal((await request('/api/saved-jobs',{headers})).status,429);
+  assert.equal((await request('/api/logout',{method:'POST',headers})).status,200);
+  assert.equal((await request('/api/saved-jobs',{headers})).status,401);
+  await resetAuthAttemptBuckets();
 });
