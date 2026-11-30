@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 
 const repoRoot = path.resolve(__dirname, '..');
 const tempDir = fs.mkdtempSync(path.join(repoRoot, '.test-tmp-'));
@@ -68,6 +69,17 @@ async function candidateFixture() {
     { expiresIn: '1h', issuer: 'plataforma-de-recrutamento', audience: 'recruitment-api' });
   return { id, token };
 }
+
+test('server rejects the published example JWT secret before opening a database', () => {
+  const result = spawnSync(process.execPath, [path.join(tempDir, 'server.js')], {
+    env: { ...process.env, JWT_SECRET: 'replace-with-a-random-secret-at-least-32-characters-long' },
+    encoding: 'utf8',
+    timeout: 5000
+  });
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /JWT_SECRET.*valor de exemplo/);
+});
 
 test('SQLite enforces foreign-key constraints for applications', async () => {
   const pragma = await new Promise((resolve, reject) => {
