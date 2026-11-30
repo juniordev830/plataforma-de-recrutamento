@@ -20,10 +20,11 @@ function createRateStore(filename, secret, { now = Date.now } = {}) {
   });
   const execute = (sql, values=[]) => new Promise((resolve,reject) => db.run(sql,values,error=>error?reject(error):resolve()));
   const query = (sql, values) => new Promise((resolve,reject) => db.get(sql,values,(error,row)=>error?reject(error):resolve(row)));
-  const ready = opened.then(() => {
+  const ready = opened.then(async () => {
     db.configure('busyTimeout',5000);
     db.serialize();
-    return execute('CREATE TABLE IF NOT EXISTS request_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    await execute('CREATE TABLE IF NOT EXISTS request_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    await execute('CREATE INDEX IF NOT EXISTS request_limits_expiry ON request_limits(expires)');
   });
   let nextCleanup=0;
   async function consume(scope, identity, limit, windowMs) {
