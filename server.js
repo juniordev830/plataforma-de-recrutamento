@@ -14,8 +14,9 @@ const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '127.0.0.1';
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET.length < 32) {
-  throw new Error('JWT_SECRET é obrigatório e deve ter pelo menos 32 caracteres. Configure-o no arquivo .env.');
+if (!JWT_SECRET || JWT_SECRET.trim().length < 32 ||
+    JWT_SECRET === 'replace-with-a-random-secret-at-least-32-characters-long') {
+  throw new Error('JWT_SECRET deve ser um segredo aleatório de pelo menos 32 caracteres, diferente do valor de exemplo. Configure-o no arquivo .env.');
 }
 // Keep personal data outside the directory served by Express.
 const DB_DIR = process.env.DATABASE_DIR || path.join(os.homedir(), '.plataforma-de-recrutamento');
