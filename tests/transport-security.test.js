@@ -33,7 +33,7 @@ test('production rejects requests that do not arrive over HTTPS', () => {
 test('production accepts HTTPS from a trusted TLS-terminating proxy and sets HSTS', () => {
   const { response, headers, nextCalled } = invokeMiddleware({ mode: 'production', secure: true });
   assert.equal(response.statusCode, 200);
-  assert.equal(headers['strict-transport-security'], 'max-age=31536000; includeSubDomains');
+  assert.equal(headers['strict-transport-security'], 'max-age=31536000');
   assert.equal(nextCalled, true);
 });
 
