@@ -41,7 +41,6 @@ const writeLimiter = limit('write-user',30,60_000,req=>String(req.user.id));
 const exportLimiter = limit('export-user',3,15*60_000,req=>String(req.user.id));
 
 app.disable('x-powered-by');
-app.use(requireSecureTransport);
 // Baseline response hardening; CSP requires a separate review of inline frontend assets.
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -50,6 +49,7 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
   next();
 });
+app.use(requireSecureTransport);
 app.use(cors({
   exposedHeaders: ['X-Total-Count', 'X-Page-Limit', 'X-Page-Offset', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'RateLimit-Policy', 'Retry-After'],
   origin(origin, callback) {
