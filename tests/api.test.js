@@ -8,26 +8,24 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const repoRoot = path.resolve(__dirname, '..');
-const tempDir = fs.mkdtempSync(path.join(repoRoot, '.test-tmp-'));
-fs.copyFileSync(path.join(repoRoot, 'server.js'), path.join(tempDir, 'server.js'));
-fs.copyFileSync(path.join(repoRoot, 'registration.js'), path.join(tempDir, 'registration.js'));
-fs.copyFileSync(path.join(repoRoot, 'rate-limits.js'), path.join(tempDir, 'rate-limits.js'));
-fs.copyFileSync(path.join(repoRoot, 'index.html'), path.join(tempDir, 'index.html'));
-fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tempDir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-process.env.JWT_SECRET = 'test-only-secret-key-with-at-least-32-characters';
-const testDatabasePath = path.join(os.tmpdir(), `recruitment-test-${randomUUID()}.sqlite`);
-process.env.DATABASE_PATH = testDatabasePath;
+const serverPath = require.resolve('../server');
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'recruitment-api-test-'));
+Object.assign(process.env, {
+  JWT_SECRET: 'test-only-secret-key-with-at-least-32-characters',
+  DATABASE_DIR: tempDir,
+  DATABASE_PATH: path.join(tempDir, 'test.sqlite'),
+  RATE_LIMIT_DATABASE_PATH: path.join(tempDir, 'limits.sqlite')
+});
 
-// Load a temporary server copy and keep the test database in the OS temp directory.
-const { app, db, initializeDatabase, provisionCompany, resetAuthAttemptBuckets } = require(path.join(tempDir, 'server.js'));
+// Load the real entry point; only test data belongs in the temporary directory.
+const { app, db, initializeDatabase, provisionCompany, resetAuthAttemptBuckets } = require(serverPath);
 
 let server;
 let baseUrl;
 
 before(async () => {
   await initializeDatabase();
-  server = app.listen(0);
+  server = app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
     server.once('listening', resolve);
     server.once('error', reject);
@@ -40,7 +38,6 @@ after(async () => {
   await app.locals.rateStore.close();
   await new Promise((resolve, reject) => db.close((error) => error ? reject(error) : resolve()));
   fs.rmSync(tempDir, { recursive: true, force: true });
-  for (const suffix of ['', '-journal', '-wal', '-shm', '.limits', '.limits-journal', '.limits-wal', '.limits-shm']) fs.rmSync(`${testDatabasePath}${suffix}`, { force: true });
 });
 
 async function request(route, options = {}) {
@@ -73,7 +70,7 @@ async function candidateFixture() {
 }
 
 test('server rejects the published example JWT secret before opening a database', () => {
-  const result = spawnSync(process.execPath, [path.join(tempDir, 'server.js')], {
+  const result = spawnSync(process.execPath, [serverPath], {
     env: { ...process.env, JWT_SECRET: 'replace-with-a-random-secret-at-least-32-characters-long' },
     encoding: 'utf8',
     timeout: 5000
