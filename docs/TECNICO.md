@@ -2,7 +2,7 @@
 
 ## Arquitetura atual
 
-- **Runtime:** Node.js 18+
+- **Runtime:** Node.js 22+
 - **HTTP:** Express
 - **Banco:** SQLite por meio de `@vscode/sqlite3`. O driver é compilado durante a instalação, usando Python 3 e ferramentas de compilação C/C++.
 - **Autenticação:** JWT com expiração, emissor e audiência
