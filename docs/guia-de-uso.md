@@ -6,7 +6,7 @@ Este guia descreve a aplicação **que existe neste repositório atualmente**: i
 
 ## 1. Preparar o ambiente
 
-Instale **Node.js 18 ou superior** e npm. No terminal, a partir da pasta do projeto:
+Instale **Node.js 22 ou superior** e npm. No terminal, a partir da pasta do projeto:
 
 ```bash
 npm install
