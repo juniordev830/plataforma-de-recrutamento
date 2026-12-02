@@ -8,6 +8,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
 const { createRateStore, createLimiter } = require('./rate-limits');
+const { requireSecureTransport } = require('./transport-security');
 const { createVerifiedRegistration, validDeliveryAddress } = require('./registration');
 require('dotenv').config();
 
@@ -40,6 +41,7 @@ const writeLimiter = limit('write-user',30,60_000,req=>String(req.user.id));
 const exportLimiter = limit('export-user',3,15*60_000,req=>String(req.user.id));
 
 app.disable('x-powered-by');
+app.use(requireSecureTransport);
 // Baseline response hardening; CSP requires a separate review of inline frontend assets.
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
