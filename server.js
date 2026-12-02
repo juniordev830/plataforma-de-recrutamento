@@ -8,6 +8,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
 const { createRateStore, createLimiter } = require('./rate-limits');
+const { requireSecureTransport } = require('./transport-security');
 const { createVerifiedRegistration, validDeliveryAddress } = require('./registration');
 require('dotenv').config();
 
@@ -48,6 +49,7 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
   next();
 });
+app.use(requireSecureTransport);
 app.use(cors({
   exposedHeaders: ['X-Total-Count', 'X-Page-Limit', 'X-Page-Offset', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'RateLimit-Policy', 'Retry-After'],
   origin(origin, callback) {

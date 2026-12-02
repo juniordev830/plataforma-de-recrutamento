@@ -2,7 +2,7 @@
 
 ## Arquitetura atual
 
-- **Runtime:** Node.js 18+
+- **Runtime:** Node.js 22+
 - **HTTP:** Express
 - **Banco:** SQLite por meio de `@vscode/sqlite3`. O driver é compilado durante a instalação, usando Python 3 e ferramentas de compilação C/C++.
 - **Autenticação:** JWT com expiração, emissor e audiência
@@ -132,6 +132,12 @@ O limitador em memória não compartilha estado entre instâncias e não substit
 - Adicionar painel para recrutadores com isolamento por empresa.
 - Revisar autenticação, autorização, logs, backups e configuração de produção antes de publicar o serviço.
 
+
+## Transporte seguro em produção
+
+Em `NODE_ENV=production`, todas as rotas, exceto `GET /api/health`, exigem uma requisição HTTPS. A aplicação não termina TLS diretamente: configure um proxy reverso com certificado válido, faça o proxy sobrescrever `X-Forwarded-Proto: https` e defina `TRUSTED_PROXY_CIDRS` somente com os IPs/CIDRs exatos dos proxies confiáveis. Sem essa configuração, o Express não considera o encaminhamento seguro e a aplicação rejeita a requisição.
+
+As respostas atendidas por HTTPS incluem HSTS (`Strict-Transport-Security: max-age=31536000`). Não confie em `X-Forwarded-Proto` enviado diretamente por clientes nem use `0.0.0.0/0` como proxy confiável.
 
 ## Confirmação de cadastro e dados do candidato
 
