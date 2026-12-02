@@ -133,6 +133,12 @@ O limitador em memória não compartilha estado entre instâncias e não substit
 - Revisar autenticação, autorização, logs, backups e configuração de produção antes de publicar o serviço.
 
 
+## Transporte seguro em produção
+
+Em `NODE_ENV=production`, todas as rotas, exceto `GET /api/health`, exigem uma requisição HTTPS. A aplicação não termina TLS diretamente: configure um proxy reverso com certificado válido, faça o proxy sobrescrever `X-Forwarded-Proto: https` e defina `TRUSTED_PROXY_CIDRS` somente com os IPs/CIDRs exatos dos proxies confiáveis. Sem essa configuração, o Express não considera o encaminhamento seguro e a aplicação rejeita a requisição.
+
+As respostas atendidas por HTTPS incluem HSTS (`Strict-Transport-Security: max-age=31536000`). Não confie em `X-Forwarded-Proto` enviado diretamente por clientes nem use `0.0.0.0/0` como proxy confiável.
+
 ## Confirmação de cadastro e dados do candidato
 
 `NODE_ENV=production`, escuta fora de loopback ou `REGISTRATION_MODE=verified` ativam a confirmação por e-mail. Nesse modo, configure `REGISTRATION_SMTP_URL` e `REGISTRATION_FROM` no ambiente. Use TLS direto ou SMTP com STARTTLS obrigatório. Sem as configurações de envio, novos cadastros recebem 503 e contas existentes continuam acessíveis. A opção de cadastro direto permanece disponível para desenvolvimento em loopback.
