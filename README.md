@@ -28,7 +28,7 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 
 ## Requisitos
 
-- Node.js 18 ou superior
+- Node.js 22 ou superior
 - Python 3 e ferramentas de compilação C/C++ para instalar o driver SQLite. No Windows, use o Visual Studio Build Tools com o suporte a C++.
 - npm
 
