@@ -27,5 +27,11 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
