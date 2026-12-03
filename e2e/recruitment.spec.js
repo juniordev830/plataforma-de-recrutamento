@@ -59,6 +59,7 @@ test('candidato encontra, salva e acompanha a candidatura à vaga publicada', as
   await expect(page.locator('#saved-jobs')).toContainText(title);
 
   await job.getByRole('button', { name: 'Candidatar-se' }).click();
+  await expect(page.locator('#jobs-status')).toHaveText('Candidatura enviada com sucesso.');
   await page.getByRole('button', { name: 'Minhas candidaturas' }).click();
   await expect(page.locator('#applications')).toContainText(title);
   const downloaded = page.waitForEvent('download');

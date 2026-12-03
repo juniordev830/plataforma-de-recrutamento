@@ -97,6 +97,7 @@
           <div id="jobs" class="jobs" aria-live="polite"><div class="empty">Carregando oportunidades…</div></div>
           <section id="saved-jobs-section" class="hidden">
             <div class="section-head"><div><h2>Minhas vagas salvas</h2><div class="muted">Acesse novamente as vagas que você guardou</div></div></div>
+            <p id="saved-jobs-status" class="status" role="status" aria-live="polite"></p>
             <div id="saved-jobs" class="jobs" aria-live="polite"></div>
           </section>
           <section id="applications-section" class="hidden">
@@ -177,8 +178,8 @@
       status.className = 'status' + (type ? ' ' + type : '');
     }
 
-    function setJobsStatus(message, type = '') {
-      const status = $('jobs-status');
+    function setJobsStatus(message, type = '', statusId = 'jobs-status') {
+      const status = $(statusId);
       status.textContent = message;
       status.className = 'status' + (type ? ' ' + type : '');
     }
@@ -234,7 +235,8 @@
           '</div></article>';
       }).join('');
       container.querySelectorAll('.apply').forEach((button) => {
-        button.addEventListener('click', () => applyToJob(Number(button.dataset.jobId)));
+        const statusId = container === jobsContainer ? 'jobs-status' : 'saved-jobs-status';
+        button.addEventListener('click', () => applyToJob(Number(button.dataset.jobId), statusId));
       });
       container.querySelectorAll('.save-job').forEach((button) => {
         button.addEventListener('click', () => toggleSavedJob(Number(button.dataset.jobId)));
@@ -329,19 +331,20 @@
       }
     }
 
-    async function applyToJob(jobId) {
+    async function applyToJob(jobId, statusId) {
       if (!accessToken) {
         setStatus('Entre ou crie sua conta de candidato para se candidatar.', 'error');
         $('account').scrollIntoView({ behavior: 'smooth' });
         return;
       }
       const version = sessionVersion;
+      setJobsStatus('Enviando candidatura…', '', statusId);
       try {
         await api('/applications', { method: 'POST', body: JSON.stringify({ jobId }) });
         if (version !== sessionVersion) return;
-        setStatus('Candidatura enviada com sucesso.', 'success');
+        setJobsStatus('Candidatura enviada com sucesso.', 'success', statusId);
         await loadApplications();
-      } catch (error) { if (version === sessionVersion) setStatus(error.message, 'error'); }
+      } catch (error) { if (version === sessionVersion) setJobsStatus(error.message, 'error', statusId); }
     }
 
     async function loadApplications() {
@@ -450,6 +453,7 @@
       $('saved-jobs-section').classList.add('hidden');
       $('saved-jobs').textContent = '';
       setJobsStatus('');
+      setJobsStatus('', '', 'saved-jobs-status');
       $('applications-section').classList.add('hidden');
       $('applications').textContent = '';
       $('profile-name').textContent = '';
