@@ -16,6 +16,7 @@ require('dotenv').config();
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '127.0.0.1';
+const JOB_LOCATION_MAX_LENGTH = 160;
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.trim().length < 32 ||
     JWT_SECRET === 'replace-with-a-random-secret-at-least-32-characters-long') {
@@ -480,7 +481,7 @@ app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
     const selectedOffset = parsePageParameter(offset, 0);
     if ((q !== undefined && (typeof q !== 'string' || q.length > 120)) ||
         (type !== undefined && (typeof type !== 'string' || !supportedTypes.includes(type))) ||
-        (location !== undefined && (typeof location !== 'string' || location.length > 120)) ||
+        (location !== undefined && (typeof location !== 'string' || location.length > JOB_LOCATION_MAX_LENGTH)) ||
         !Number.isSafeInteger(selectedLimit) || selectedLimit < 1 || selectedLimit > 100 ||
         !Number.isSafeInteger(selectedOffset) || selectedOffset < 0 || selectedOffset > 100000) {
       return res.status(400).json({ message: 'Filtros ou paginação de vagas inválidos.' });
@@ -530,7 +531,7 @@ app.post('/api/jobs', authMiddleware, writeLimiter, async (req, res) => {
       return res.status(403).json({ message: 'Apenas empresas e recrutadores podem publicar vagas.' });
     }
     if (!company) return res.status(400).json({ message: 'O cadastro da empresa precisa ser atualizado antes de publicar vagas.' });
-    if (!title || title.length > 160 || !location || location.length > 160 ||
+    if (!title || title.length > 160 || !location || location.length > JOB_LOCATION_MAX_LENGTH ||
         !['fulltime', 'parttime', 'contract', 'internship', 'temporary'].includes(type) ||
         !description || description.length > 10000 || typeLabel.length > 80 || short.length > 300) {
       return res.status(400).json({ message: 'Dados da vaga inválidos ou incompletos.' });

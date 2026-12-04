@@ -171,6 +171,25 @@ test('jobs support location filters and bounded pagination metadata', async () =
   assert.equal(missingLocation.headers.get('x-total-count'), '0');
 });
 
+test('jobs can be filtered by a complete published location up to 160 characters', async () => {
+  const location = 'Polo regional ' + 'x'.repeat(146);
+  await new Promise((resolve, reject) => {
+    db.run(
+      'INSERT INTO jobs (title, company, location, type, typeLabel, description, short) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['Vaga de teste de localização', 'Empresa fictícia', location, 'fulltime', 'Integral', 'Descrição fictícia', 'Resumo fictício'],
+      error => error ? reject(error) : resolve()
+    );
+  });
+
+  const response = await request('/api/jobs?' + new URLSearchParams({ location }));
+  assert.equal(response.status, 200);
+  const jobs = await response.json();
+  assert.deepEqual(jobs.map(job => job.location), [location]);
+
+  const tooLong = await request('/api/jobs?' + new URLSearchParams({ location: location + 'x' }));
+  assert.equal(tooLong.status, 400);
+});
+
 test('job pagination rejects values outside the decimal query format', async () => {
   for (const query of ['limit=1e1', 'limit=0x10', 'offset=', 'offset=%20', 'limit=1&limit=2']) {
     const response = await request(`/api/jobs?${query}`);
