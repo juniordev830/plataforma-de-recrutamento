@@ -3,6 +3,7 @@ const cors = require('cors');
 const sqlite3 = require('@vscode/sqlite3').verbose();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { readBearerToken } = require('./bearer-auth');
 const path = require('path');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -294,12 +295,10 @@ function resetAuthAttemptBuckets() {
 }
 
 async function authenticate(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token = readBearerToken(req.rawHeaders);
+  if (!token) {
     return res.status(401).json({ message: 'Token ausente ou inválido.' });
   }
-
-  const token = authHeader.slice('Bearer '.length);
 
   let decoded;
   try {

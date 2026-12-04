@@ -238,6 +238,37 @@ test('resposta de login anterior não reabre a sessão depois de sair', async ()
   assert.equal(page.requests.length, 7);
 });
 
+test('candidatura confirma o envio na lista de vagas mesmo com o formulário de login oculto', async () => {
+  const page = createPage();
+  await loginCandidate(page, { id: 4, title: 'Vaga', company: 'Exemplo', location: 'Natal', type: 'fulltime' });
+  assert.equal(page.element('auth-panel').classList.contains('hidden'), true);
+  const apply = page.element('jobs').buttons['.apply'][0].handlers.click();
+  const post = page.requests.findIndex(r => r.url === '/api/applications' && r.options.method === 'POST');
+  assert.equal(JSON.parse(page.requests[post].options.body).jobId, 4);
+  page.reply(post, { id: 22 });
+  await flush();
+  const refresh = page.requests.findLastIndex(r => r.url === '/api/applications');
+  page.reply(refresh, [{ id: 22, jobTitle: 'Vaga', company: 'Exemplo' }]);
+  await apply;
+  assert.match(page.element('jobs-status').textContent, /Candidatura enviada com sucesso/);
+  assert.match(page.element('applications').innerHTML, /candidatura #22/);
+});
+
+test('candidatura em vaga salva mostra o erro na própria seção', async () => {
+  const job = { id: 4, title: 'Vaga salva', company: 'Exemplo', location: 'Natal', type: 'fulltime' };
+  const page = createPage();
+  await loginCandidate(page, job);
+  page.element('nav-saved-jobs').handlers.click();
+  const saved = page.requests.findLastIndex(r => r.url === '/api/saved-jobs');
+  page.reply(saved, [job]);
+  await flush();
+  const apply = page.element('saved-jobs').buttons['.apply'][0].handlers.click();
+  const post = page.requests.findIndex(r => r.url === '/api/applications' && r.options.method === 'POST');
+  page.reply(post, { message: 'Você já se candidatou a esta vaga.' }, false, 409);
+  await apply;
+  assert.match(page.element('saved-jobs-status').textContent, /já se candidatou/);
+});
+
 test('resultado antigo não substitui a lista atual de candidaturas', async () => {
   const page = createPage();
   await loginCandidate(page, { id: 4, title: 'Vaga', company: 'Exemplo', location: 'Natal', type: 'fulltime' });

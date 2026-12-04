@@ -104,7 +104,7 @@ conectar-se à mesma instalação da aplicação e entrar na mesma conta.
 ## Segurança implementada na API
 
 - A aplicação exige `JWT_SECRET` configurado com pelo menos 32 caracteres.
-- Tokens têm expiração e validação de emissor/audiência.
+- Tokens têm expiração e validação de emissor/audiência. Cada requisição autenticada deve enviar um único cabeçalho Authorization Bearer.
 - Senhas têm comprimento validado e são armazenadas com hash bcrypt.
 - Tipos de conta e entradas de vagas são validados no servidor.
 - A empresa da vaga e os dados de candidatura são derivados da identidade autenticada, não confiados ao corpo enviado pelo cliente.
@@ -117,6 +117,7 @@ Estas medidas melhoram a segurança básica, mas não representam uma auditoria 
 
 ```text
 server.js                       # API Express e acesso SQLite
+bearer-auth.js                  # Leitura do cabeçalho de autenticação
 index.html                      # Interface HTML, CSS e JavaScript integrados
 package.json                    # Dependências e comandos
 .env.example                    # Modelo de configuração
