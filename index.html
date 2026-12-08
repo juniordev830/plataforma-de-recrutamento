@@ -21,7 +21,7 @@
     .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
     .btn{border:0;border-radius:10px;padding:11px 16px;font-weight:750;background:var(--brand);color:white}
     .btn:hover{background:var(--brand-dark)}.btn.secondary{background:white;color:var(--ink)}.btn.ghost{background:#e8f1f5;color:var(--brand-dark)}
-    .btn:disabled{opacity:.55;cursor:not-allowed}
+    .btn:disabled,.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
     .section-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:34px 0 14px}
     h2{font-size:1.45rem;margin:0;letter-spacing:-.025em}.muted{color:var(--muted)}
     .layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px;align-items:start}
@@ -161,6 +161,7 @@
     let savedJobs = [];
     let savedJobIds = new Set();
     let pendingSaves = new Set();
+    const pendingApplications = new Set();
     let savedLoading = false;
     let jobsLoading = false;
     let visibleJobs = null;
@@ -228,7 +229,8 @@
           '<span class="tag">' + escapeHtml(job.typeLabel || job.type) + '</span></div>' +
           '<p>' + escapeHtml(job.short || job.description || '') + '</p>' +
           '<div class="job-actions">' +
-          (validId ? '<button class="btn apply" type="button" data-job-id="' + id + '"' + (accessToken ? '' : ' title="Entre para se candidatar"') + '>Candidatar-se</button>' : '') +
+          (validId ? '<button class="btn apply" type="button" data-job-id="' + id + '"' + (accessToken ? '' : ' title="Entre para se candidatar"') +
+            (pendingApplications.has(id) ? ' aria-disabled="true"' : '') + '>Candidatar-se</button>' : '') +
           (validId && canSave ? '<button class="btn ghost save-job" type="button" data-job-id="' + id + '" aria-pressed="' + isSaved + '"' +
             (pendingSaves.has(id) || (accessToken && savedLoading) ? ' disabled' : '') + '>' +
             (isSaved ? 'Remover dos salvos' : 'Salvar vaga') + '</button>' : '') +
@@ -331,20 +333,41 @@
       }
     }
 
+    function syncApplicationButtons() {
+      document.querySelectorAll('.apply').forEach((button) => {
+        if (pendingApplications.has(Number(button.dataset.jobId))) {
+          button.setAttribute('aria-disabled', 'true');
+        } else {
+          button.removeAttribute('aria-disabled');
+        }
+      });
+    }
+
     async function applyToJob(jobId, statusId) {
       if (!accessToken) {
         setStatus('Entre ou crie sua conta de candidato para se candidatar.', 'error');
         $('account').scrollIntoView({ behavior: 'smooth' });
         return;
       }
+      if (pendingApplications.has(jobId)) return;
       const version = sessionVersion;
+      pendingApplications.add(jobId);
+      syncApplicationButtons();
       setJobsStatus('Enviando candidatura…', '', statusId);
       try {
         await api('/applications', { method: 'POST', body: JSON.stringify({ jobId }) });
         if (version !== sessionVersion) return;
         setJobsStatus('Candidatura enviada com sucesso.', 'success', statusId);
-        await loadApplications();
-      } catch (error) { if (version === sessionVersion) setJobsStatus(error.message, 'error', statusId); }
+      } catch (error) {
+        if (version === sessionVersion) setJobsStatus(error.message, 'error', statusId);
+        return;
+      } finally {
+        if (version === sessionVersion) {
+          pendingApplications.delete(jobId);
+          syncApplicationButtons();
+        }
+      }
+      await loadApplications();
     }
 
     async function loadApplications() {
@@ -395,6 +418,8 @@
         currentUser = result.user;
         $('password').value = '';
         const version = ++sessionVersion;
+        pendingApplications.clear();
+        syncApplicationButtons();
         savedRequestSequence++;
         savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false;
         $('saved-jobs-section').classList.add('hidden');
@@ -449,6 +474,8 @@
     function clearSession(message, tone = 'success') {
       accessToken = null; currentUser = null;
       sessionVersion++; savedRequestSequence++;
+      pendingApplications.clear();
+      syncApplicationButtons();
       savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false;
       $('saved-jobs-section').classList.add('hidden');
       $('saved-jobs').textContent = '';
