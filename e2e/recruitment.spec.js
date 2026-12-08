@@ -72,3 +72,56 @@ test('candidato encontra, salva e acompanha a candidatura à vaga publicada', as
   await page.getByRole('button', { name: 'Sair da conta' }).click();
   await expect(page.locator('#applications-section')).toBeHidden();
 });
+
+test('envio pendente não duplica candidatura entre vagas abertas e salvas', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: /cadastre-se/i }).click();
+  await page.getByLabel('Nome completo').fill('Pessoa Fictícia');
+  await page.getByLabel('E-mail').fill('envio-pendente@example.test');
+  await page.getByLabel('Senha').fill(password);
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await expect(page.locator('#profile-name')).toHaveText('Pessoa Fictícia');
+
+  const jobs = page.locator('#jobs .job').filter({ hasText: title });
+  const saved = page.locator('#saved-jobs .job').filter({ hasText: title });
+  await jobs.getByRole('button', { name: 'Salvar vaga' }).click();
+  const mainApply = jobs.getByRole('button', { name: 'Candidatar-se' });
+  const savedApply = saved.getByRole('button', { name: 'Candidatar-se' });
+  await expect(savedApply).toBeVisible();
+
+  let attempts = 0;
+  let release;
+  const firstResponse = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/applications', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    if (++attempts === 1) {
+      await firstResponse;
+      return route.fulfill({ status: 503, json: { message: 'Falha temporária de teste.' } });
+    }
+    return route.continue();
+  });
+
+  try {
+    await mainApply.click();
+    await expect.poll(() => attempts).toBe(1);
+    await expect(mainApply).toBeDisabled();
+    await expect(savedApply).toBeDisabled();
+
+    // Aciona o handler diretamente para testar a guarda além do estado visual.
+    await savedApply.dispatchEvent('click');
+    await page.locator('#job-filter-form').getByRole('button', { name: 'Buscar' }).click();
+    await expect(mainApply).toBeDisabled();
+    await mainApply.dispatchEvent('click');
+    expect(attempts).toBe(1);
+  } finally {
+    release();
+  }
+
+  await expect(page.locator('#jobs-status')).toHaveText('Falha temporária de teste.');
+  await expect(mainApply).toBeEnabled();
+  await expect(savedApply).toBeEnabled();
+  await savedApply.click();
+  await expect(page.locator('#saved-jobs-status')).toHaveText('Candidatura enviada com sucesso.');
+  await expect(page.locator('#applications .application').filter({ hasText: title })).toHaveCount(1);
+  expect(attempts).toBe(2);
+});

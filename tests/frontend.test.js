@@ -32,7 +32,9 @@ function createPage() {
             const names = match[1].match(/\bclass="([^"]+)"/)?.[1]?.split(/\s+/) || [];
             const jobId = match[1].match(/\bdata-job-id="(\d+)"/)?.[1];
             if (names.includes(wanted) && jobId) {
-              buttons.push({ dataset: { jobId }, handlers: {},
+              buttons.push({ dataset: { jobId }, handlers: {}, attributes: {},
+                setAttribute(name, value) { this.attributes[name] = value; },
+                removeAttribute(name) { delete this.attributes[name]; },
                 addEventListener(name, handler) { this.handlers[name] = handler; } });
             }
           }
@@ -51,7 +53,12 @@ function createPage() {
   };
   const fetch = (url, options = {}) => new Promise(resolve => requests.push({ url, options, resolve }));
   vm.runInNewContext(script, {
-    document: { getElementById: element }, fetch, URLSearchParams, Date
+    document: {
+      getElementById: element,
+      querySelectorAll(selector) {
+        return ['jobs', 'saved-jobs'].flatMap(id => element(id).querySelectorAll(selector));
+      }
+    }, fetch, URLSearchParams, Date
   });
   return {
     element,
