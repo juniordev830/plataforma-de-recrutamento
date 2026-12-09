@@ -640,7 +640,13 @@ app.post('/api/applications', authMiddleware, writeLimiter, async (req, res) => 
   } catch (error) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE' ||
         (error.code === 'SQLITE_CONSTRAINT' && /UNIQUE constraint failed/.test(error.message))) {
-      return res.status(409).json({ message: 'Você já se candidatou a esta vaga.' });
+      const duplicateApplication = error.message.endsWith(
+        'UNIQUE constraint failed: applications.userId, applications.jobId'
+      );
+      return res.status(409).json({
+        message: 'Você já se candidatou a esta vaga.',
+        ...(duplicateApplication ? { code: 'APPLICATION_ALREADY_EXISTS' } : {}),
+      });
     }
     console.error('Erro ao salvar candidatura:', error.message);
     return res.status(500).json({ message: 'Não foi possível registrar a candidatura.' });

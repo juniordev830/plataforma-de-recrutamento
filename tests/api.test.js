@@ -340,7 +340,9 @@ test('applications use the authenticated identity and actual job data; duplicate
     body: JSON.stringify({ jobId: job.id })
   });
   assert.equal(duplicate.status, 409, 'a duplicate application must return HTTP 409 Conflict');
-  assert.equal((await duplicate.json()).message, 'Você já se candidatou a esta vaga.');
+  const conflict = await duplicate.json();
+  assert.equal(conflict.message, 'Você já se candidatou a esta vaga.');
+  assert.equal(conflict.code, 'APPLICATION_ALREADY_EXISTS');
   const listed = await request('/api/applications', {
     headers: { authorization: `Bearer ${candidate.token}` }
   });
