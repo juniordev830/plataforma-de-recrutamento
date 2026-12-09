@@ -197,7 +197,10 @@
             route !== '/login' && route !== '/register') {
           clearSession('Sua sessão expirou. Entre novamente.', 'error');
         }
-        throw new Error(payload.message || 'Não foi possível concluir a solicitação.');
+        throw Object.assign(new Error(payload?.message || 'Não foi possível concluir a solicitação.'), {
+          status: response.status,
+          code: payload?.code,
+        });
       }
       return payload;
     }
@@ -359,8 +362,10 @@
         if (version !== sessionVersion) return;
         setJobsStatus('Candidatura enviada com sucesso.', 'success', statusId);
       } catch (error) {
-        if (version === sessionVersion) setJobsStatus(error.message, 'error', statusId);
-        return;
+        if (version !== sessionVersion) return;
+        setJobsStatus(error.message, 'error', statusId);
+        if (error.status !== 409 || error.code !== 'APPLICATION_ALREADY_EXISTS') return;
+        // Another request may have recorded the application before this tab got confirmation.
       } finally {
         if (version === sessionVersion) {
           pendingApplications.delete(jobId);

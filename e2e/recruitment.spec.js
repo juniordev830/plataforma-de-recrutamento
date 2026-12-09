@@ -125,3 +125,49 @@ test('envio pendente não duplica candidatura entre vagas abertas e salvas', asy
   await expect(page.locator('#applications .application').filter({ hasText: title })).toHaveCount(1);
   expect(attempts).toBe(2);
 });
+
+test('recupera candidatura gravada quando a confirmação se perde', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: /cadastre-se/i }).click();
+  await page.getByLabel('Nome completo').fill('Pessoa de Recuperação Fictícia');
+  await page.getByLabel('E-mail').fill('revisao-local@example.test');
+  await page.getByLabel('Senha').fill(password);
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await expect(page.locator('#applications')).toContainText('Você ainda não enviou candidaturas.');
+  const job = page.locator('#jobs .job').filter({ hasText: title });
+  const apply = job.getByRole('button', { name: 'Candidatar-se' });
+
+  let posts = 0;
+  let reads = 0;
+  await page.route('**/api/applications', async route => {
+    if (route.request().method() !== 'POST') {
+      reads++;
+      return route.continue();
+    }
+    posts++;
+    if (posts === 1) {
+      const recorded = await route.fetch();
+      expect(recorded.status()).toBe(201);
+      return route.abort('failed');
+    }
+    if (posts === 2) {
+      return route.fulfill({ status: 409, json: { code: 'OTHER_CONFLICT', message: 'Conflito fictício não relacionado.' } });
+    }
+    return route.continue();
+  });
+
+  await apply.click();
+  await expect.poll(() => posts).toBe(1);
+  await expect(apply).toBeEnabled();
+  await expect(page.locator('#applications .application')).toHaveCount(0);
+
+  await apply.click();
+  await expect(page.locator('#jobs-status')).toHaveText('Conflito fictício não relacionado.');
+  expect(reads).toBe(0);
+
+  await apply.click();
+  await expect(page.locator('#jobs-status')).toHaveText('Você já se candidatou a esta vaga.');
+  await expect(page.locator('#applications .application').filter({ hasText: title })).toHaveCount(1);
+  expect(posts).toBe(3);
+  expect(reads).toBe(1);
+});
