@@ -475,13 +475,14 @@ function parsePageParameter(value, fallback) {
 
 app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
   try {
-    const { q, type, location, limit, offset } = req.query;
+    const { q, type, location, limit, offset, sort = 'newest' } = req.query;
     const supportedTypes = ['fulltime', 'parttime', 'contract', 'internship', 'temporary'];
     const selectedLimit = parsePageParameter(limit, 50);
     const selectedOffset = parsePageParameter(offset, 0);
     if ((q !== undefined && (typeof q !== 'string' || q.length > 120)) ||
         (type !== undefined && (typeof type !== 'string' || !supportedTypes.includes(type))) ||
         (location !== undefined && (typeof location !== 'string' || location.length > JOB_LOCATION_MAX_LENGTH)) ||
+        !(sort === 'newest' || sort === 'oldest') ||
         !Number.isSafeInteger(selectedLimit) || selectedLimit < 1 || selectedLimit > 100 ||
         !Number.isSafeInteger(selectedOffset) || selectedOffset < 0 || selectedOffset > 100000) {
       return res.status(400).json({ message: 'Filtros ou paginação de vagas inválidos.' });
@@ -502,9 +503,10 @@ app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
       parameters.push(location.trim());
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const direction = sort === 'oldest' ? 'ASC' : 'DESC';
     const [totalRow, jobs] = await Promise.all([
       get(`SELECT COUNT(*) AS total FROM jobs ${where}`, parameters),
-      all(`SELECT * FROM jobs ${where} ORDER BY id DESC LIMIT ? OFFSET ?`, [...parameters, selectedLimit, selectedOffset])
+      all(`SELECT * FROM jobs ${where} ORDER BY id ${direction} LIMIT ? OFFSET ?`, [...parameters, selectedLimit, selectedOffset])
     ]);
     res.set('X-Total-Count', String(totalRow.total));
     res.set('X-Page-Limit', String(selectedLimit));

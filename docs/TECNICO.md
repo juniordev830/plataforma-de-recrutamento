@@ -64,6 +64,9 @@ Recebe `email` e `password`; retorna um JWT e os dados públicos do usuário. To
 ### `GET /api/jobs`
 
 Lista as vagas disponíveis. Aceita `q` para busca em título, empresa e local e `type` para filtrar pelo tipo de contrato. O filtro `location` procura apenas no local da vaga e aceita até 160 caracteres, o mesmo limite usado na publicação.
+Use `sort=newest` (padrão, ID decrescente) ou `sort=oldest` (ID crescente) para
+ordenar por publicação antes de aplicar `limit` e `offset`. Valores inválidos,
+vazios ou repetidos retornam HTTP 400.
 
 ### `POST /api/jobs`
 

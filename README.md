@@ -92,6 +92,10 @@ Para os endpoints protegidos, envie `Authorization: Bearer <token>`. Os formatos
 
 Para buscar vagas, use os filtros opcionais `q` e `type` em `GET /api/jobs`. Por exemplo, `/api/jobs?q=remoto&type=fulltime` combina o texto com o tipo de contrato. A busca verifica título, empresa e localização. Os tipos aceitos são `fulltime`, `parttime`, `contract`, `internship` e `temporary`.
 
+Na API, use `sort=oldest` para consultar as vagas mais antigas primeiro.
+O padrão `sort=newest` mantém as publicações mais recentes primeiro.
+A ordem é aplicada antes da paginação, sem alterar os filtros.
+
 A página inicial também oferece busca por cargo, empresa ou local e filtro por
 tipo de contrato. Use **Limpar** para voltar à lista completa. A busca consulta
 as vagas cadastradas neste projeto; ela não reúne vagas de outras plataformas.
