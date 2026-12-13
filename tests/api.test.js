@@ -171,6 +171,35 @@ test('jobs support location filters and bounded pagination metadata', async () =
   assert.equal(missingLocation.headers.get('x-total-count'), '0');
 });
 
+test('job publication order is selectable before filtering pagination', async () => {
+  for (const title of ['Primeira vaga fictícia', 'Segunda vaga fictícia', 'Terceira vaga fictícia']) {
+    await new Promise((resolve, reject) => {
+      db.run(
+        'INSERT INTO jobs (title, company, location, type, typeLabel, description, short) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [title, 'Empresa fictícia SEO', 'Campus fictício', 'fulltime', 'Integral', 'Descrição fictícia', 'Resumo fictício'],
+        error => error ? reject(error) : resolve()
+      );
+    });
+  }
+
+  const base = '/api/jobs?location=Campus%20fict%C3%ADcio&type=fulltime&limit=1';
+  for (const [query, title] of [
+    ['', 'Terceira vaga fictícia'],
+    ['&sort=newest', 'Terceira vaga fictícia'],
+    ['&sort=oldest', 'Primeira vaga fictícia'],
+    ['&sort=oldest&offset=1', 'Segunda vaga fictícia']
+  ]) {
+    const response = await request(base + query);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-total-count'), '3');
+    assert.deepEqual((await response.json()).map(job => job.title), [title]);
+  }
+
+  for (const query of ['sort=', 'sort=unknown', 'sort=oldest&sort=newest']) {
+    assert.equal((await request('/api/jobs?' + query)).status, 400);
+  }
+});
+
 test('jobs can be filtered by a complete published location up to 160 characters', async () => {
   const location = 'Polo regional ' + 'x'.repeat(146);
   await new Promise((resolve, reject) => {
