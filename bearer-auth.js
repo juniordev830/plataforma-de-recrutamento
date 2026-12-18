@@ -10,9 +10,11 @@ function readBearerToken(rawHeaders) {
   }
 
   if (typeof authorization !== 'string' ||
-      authorization.length > AUTHORIZATION_MAX_LENGTH ||
-      !authorization.startsWith('Bearer ')) return null;
-  const token = authorization.slice('Bearer '.length);
+      authorization.length > AUTHORIZATION_MAX_LENGTH) return null;
+  // Authentication schemes are case-insensitive. Bearer allows one or more spaces.
+  const scheme = /^Bearer +/i.exec(authorization);
+  if (!scheme) return null;
+  const token = authorization.slice(scheme[0].length);
   return token && !/[\s,]/.test(token) ? token : null;
 }
 
