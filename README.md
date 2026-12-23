@@ -6,6 +6,51 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 
 > **Status:** projeto de portfólio em desenvolvimento. A interface usa a API para contas, candidaturas, busca e vagas salvas; ainda requer revisão e testes adicionais antes de uso público.
 
+## Mapa de arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+```mermaid
+flowchart TD
+    subgraph UI["Interface local"]
+        Browser("Cadastro, vagas e candidaturas<br/>index.html")
+    end
+    subgraph HTTP["API Express"]
+        Routes("Rotas e validação<br/>server.js")
+        Auth("Bearer e JWT<br/>bearer-auth.js · server.js")
+        Limits("Limites de requisições<br/>rate-limits.js")
+        Transport("Política de transporte<br/>transport-security.js")
+    end
+    subgraph Storage["Persistência e cadastro"]
+        Registration("Confirmação de conta<br/>registration.js")
+        DB("SQLite local<br/>users · jobs · applications<br/>saved_jobs · revoked_tokens<br/>registration_requests")
+    end
+    Browser -->|HTTP JSON| Routes
+    Routes -->|valida token| Auth
+    Routes -->|aplica limites| Limits
+    Routes -->|verifica transporte| Transport
+    Routes -->|cadastro| Registration
+    Routes -->|consulta / grava| DB
+    classDef client fill:#DCECFB,stroke:#587B9A,color:#172C42
+    classDef service fill:#DDF2E6,stroke:#498467,color:#193B2C
+    classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
+    class Browser client
+    class Routes,Auth,Limits,Transport service
+    class Registration,DB data
+    style UI fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
+    style HTTP fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
+    style Storage fill:#FFF4E8,stroke:#A07146,color:#462D1A,rx:12,ry:12
+    linkStyle default stroke:#51466e,stroke-width:2px
+```
+
+A [interface](index.html) chama as [rotas da API](server.js), que verificam
+[autenticação](bearer-auth.js), [limites](rate-limits.js) e
+[transporte](transport-security.js). A [confirmação de cadastro](registration.js)
+é um fluxo separado do login. O SQLite mantém os registros localmente; a
+paginação das candidaturas consulta somente a conta autenticada. Consulte a
+[estrutura do banco](docs/BANCO_DE_DADOS.md) e as
+[decisões de arquitetura](docs/arquitetura.md). Não há implantação pública neste mapa.
+
 ## Funcionalidades da API
 
 - Cadastro e autenticação de usuários com JWT.
@@ -88,7 +133,7 @@ Os testes usam um banco SQLite temporário e não devem alterar seu banco local.
 | POST | `/api/applications` | Candidato | Candidatar-se usando `jobId` |
 | GET | `/api/applications` | Candidato | Listar suas candidaturas |
 
-Para os endpoints protegidos, envie `Authorization: Bearer <token>`. Os formatos completos estão em [`docs/TECNICO.md`](docs/TECNICO.md).
+Para os endpoints protegidos, envie `Authorization: Bearer <token>`. Os formatos completos estão em [`docs/TECNICO.md`](docs/TECNICO.md). O nome do esquema Bearer não diferencia maiúsculas de minúsculas e admite um ou mais espaços antes do token; envie apenas um cabeçalho Authorization e um token, sem vírgulas ou espaços internos.
 
 Para buscar vagas, use os filtros opcionais `q` e `type` em `GET /api/jobs`. Por exemplo, `/api/jobs?q=remoto&type=fulltime` combina o texto com o tipo de contrato. A busca verifica título, empresa e localização. Os tipos aceitos são `fulltime`, `parttime`, `contract`, `internship` e `temporary`.
 
@@ -179,3 +224,7 @@ Para revisar alterações neste projeto, consulte o [guia técnico de validaçã
 Como testaria o caso em que a conta é aceita, mas a entrega da mensagem precisa ser reagendada? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+### Paginação das próprias candidaturas
+
+`GET /api/applications?limit=20&offset=0`, autenticado como candidato, retorna apenas candidaturas da conta, na ordem decrescente de ID, com cabeçalhos `X-Total-Count`, `X-Page-Limit` e `X-Page-Offset`. Aceita limite de 1 a 100 e deslocamento de 0 a 100000; se só um parâmetro for informado, os padrões são 50 e 0. A contagem e a página pertencem à mesma leitura SQLite, inclusive quando a página está vazia. Sem os parâmetros, a listagem legada permanece intacta.

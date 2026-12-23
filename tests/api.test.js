@@ -642,3 +642,31 @@ test('logout remains available after authenticated and write quotas are exhauste
   assert.equal((await request('/api/saved-jobs',{headers})).status,401);
   await resetAuthAttemptBuckets();
 });
+
+test('candidaturas podem ser paginadas sem misturar contas nem alterar a listagem original', async () => {
+  const owner = await candidateFixture();
+  const other = await candidateFixture();
+  const headers = { Authorization: 'Bearer ' + owner.token };
+  const otherHeaders = { Authorization: 'Bearer ' + other.token };
+  const jobs = await (await request('/api/jobs?limit=2')).json();
+  assert.equal(jobs.length,2);
+  for (const job of jobs) {
+    assert.equal((await request('/api/applications',{method:'POST',headers,body:JSON.stringify({jobId:job.id})})).status,201);
+  }
+  assert.equal((await request('/api/applications',{method:'POST',headers:otherHeaders,body:JSON.stringify({jobId:jobs[0].id})})).status,201);
+  const all = await (await request('/api/applications',{headers})).json();
+  assert.equal(all.length,2);
+  for (let offset=0; offset<3; offset++) {
+    const r = await request('/api/applications?limit=1&offset='+offset,{headers});
+    assert.equal(r.status,200);
+    assert.equal(r.headers.get('x-total-count'),'2');
+    assert.equal(r.headers.get('x-page-offset'),String(offset));
+    assert.deepEqual(await r.json(),all.slice(offset,offset+1));
+  }
+  const r = await request('/api/applications?limit=1',{headers:otherHeaders});
+  assert.equal(r.headers.get('x-total-count'),'1');
+  assert.equal((await r.json()).length,1);
+  for (const query of ['limit=0','limit=101','limit[]=1','offset=-1','offset=100001']) {
+    assert.equal((await request('/api/applications?'+query,{headers})).status,400);
+  }
+});

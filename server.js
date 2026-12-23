@@ -663,8 +663,29 @@ app.get('/api/applications', authMiddleware, async (req, res) => {
       return res.status(403).json({ message: 'Acesso permitido apenas para candidatos.' });
     }
 
-    const rows = await all('SELECT * FROM applications WHERE userId = ? ORDER BY id DESC', [user.id]);
-    return res.json(rows);
+    const { limit, offset } = req.query;
+    if (limit === undefined && offset === undefined) {
+      // Preserve the original unpaged API for existing clients.
+      return res.json(await all('SELECT * FROM applications WHERE userId = ? ORDER BY id DESC', [user.id]));
+    }
+    const pageLimit = parsePageParameter(limit, 50);
+    const pageOffset = parsePageParameter(offset, 0);
+    if (!Number.isSafeInteger(pageLimit) || pageLimit < 1 || pageLimit > 100 ||
+        !Number.isSafeInteger(pageOffset) || pageOffset < 0 || pageOffset > 100000) {
+      return res.status(400).json({ message: 'Paginação inválida.' });
+    }
+    // One SQLite statement gives the page and count from the same read snapshot,
+    // including an empty page after the last row.
+    const rows = await all(
+      `WITH page AS (SELECT * FROM applications WHERE userId = ? ORDER BY id DESC LIMIT ? OFFSET ?),
+            total AS (SELECT COUNT(*) AS count FROM applications WHERE userId = ?)
+       SELECT total.count AS __total, page.* FROM total LEFT JOIN page ON 1=1 ORDER BY page.id DESC`,
+      [user.id, pageLimit, pageOffset, user.id]
+    );
+    res.set('X-Total-Count', String(rows[0].__total));
+    res.set('X-Page-Limit', String(pageLimit));
+    res.set('X-Page-Offset', String(pageOffset));
+    return res.json(rows.filter(row => row.id !== null).map(({ __total, ...row }) => row));
   } catch (error) {
     console.error('Erro ao listar candidaturas:', error);
     return res.status(500).json({ message: 'Erro ao listar candidaturas.' });
