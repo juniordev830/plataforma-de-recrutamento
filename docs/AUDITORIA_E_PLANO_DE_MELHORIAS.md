@@ -2,6 +2,12 @@
 
 Este documento separa achados confirmados pela leitura do código de itens que ainda precisam ser executados e verificados. A auditoria inicial foi feita por inspeção estática. Em 1º de novembro de 2026, o GitHub Actions executou a instalação de dependências, `node --check server.js` e `npm test` na revisão do PR #5: os 10 testes passaram, sem falhas. A instalação reportou 12 vulnerabilidades (2 baixas, 5 moderadas, 4 altas e 1 crítica). Os pacotes e os principais avisos foram extraídos do relatório do GitHub Actions; não atualizar dependências às cegas.
 
+## Situação atual — escopo local 1.0
+
+O texto abaixo registra os achados de novembro de 2026, não um inventário atual de vulnerabilidades. A aplicação já possui lockfile, provisionamento de empresa documentado, frontend conectado à API, token em memória, cotas SQLite persistidas, chaves estrangeiras habilitadas por conexão e tratamento de candidaturas duplicadas (HTTP 409). Veja [arquitetura](arquitetura.md), [provisionamento](PROVISIONAMENTO.md), [controle de abuso](RATE_LIMITING.md) e os testes reais em `tests/` e `e2e/`.
+
+O critério abaixo permanece válido para demonstração local. Para uma implantação pública, ainda é necessário definir operação TLS/SMTP e recuperação de conta, retenção e backup de dados, avaliação de acessibilidade e monitoramento, além de revisão de segurança no ambiente de destino. Não se deve inferir segurança de produção a partir de testes locais.
+
 ## Resultado detalhado do npm audit
 
 A execução do GitHub Actions em 1º de novembro de 2026 confirmou 12 vulnerabilidades: 2 baixas, 5 moderadas, 4 altas e 1 crítica. A auditoria identificou estes pacotes:
@@ -17,7 +23,7 @@ A execução do GitHub Actions em 1º de novembro de 2026 confirmou 12 vulnerabi
 
 **Limitação importante:** os avisos do relatório apontam caminhos de correção que podem envolver atualização major de `sqlite3` e `nodemon`; não significa que essas versões possam ser trocadas com segurança sem testes. O relatório também não prova, por si só, que a aplicação esteja explorável em produção. A etapa seguinte é revisar a árvore de dependências e preparar mudanças compatíveis, em branch separada.
 
-## Achados confirmados
+## Achados confirmados na auditoria histórica (novembro de 2026)
 
 ### P1 — Não existe fluxo normal para provisionar contas de empresa/recrutador
 - O endpoint público `POST /api/register` rejeita qualquer papel diferente de `candidate`.
@@ -46,7 +52,7 @@ A execução do GitHub Actions em 1º de novembro de 2026 confirmou 12 vulnerabi
 - Melhoria feita nesta branch: o teste agora exige status `409` e a mensagem esperada.
 - Próximo passo: executar `npm test` e ampliar casos para token expirado, vaga inexistente, payloads inválidos e autorização.
 
-## Verificações ainda pendentes
+## Verificações então pendentes (novembro de 2026)
 
 - Repetir uma instalação reproduzível com lockfile versionado; atualmente o repositório não contém `package-lock.json` na branch auditada.
 - Gerar relatório completo de `npm audit` para identificar pacote, dependência transitiva e advisory associados às 12 vulnerabilidades; avaliar atualizações compatíveis e reexecutar os testes.

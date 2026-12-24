@@ -6,7 +6,7 @@
 - **HTTP:** Express
 - **Banco:** SQLite por meio de `@vscode/sqlite3`. O driver é compilado durante a instalação, usando Python 3 e ferramentas de compilação C/C++.
 - **Autenticação:** JWT com expiração, emissor e audiência
-- **Senhas:** hash com `bcryptjs`
+- **Senhas:** SHA-256 e bcrypt versionado; hashes legados elegíveis são migrados no login
 - **Frontend:** HTML, CSS e JavaScript, com token da sessão mantido em memória
 - **Testes:** `node:test`, executados com `npm test`
 
@@ -26,7 +26,7 @@ Nunca versione o arquivo `.env` real. Se uma chave for exposta, substitua-a imed
 ## Inicialização
 
 ```bash
-npm install
+npm ci
 npm start
 ```
 
