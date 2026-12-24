@@ -32,6 +32,10 @@ if (process.env.NODE_ENV === 'production' && seedOption === 'true') {
 }
 const seedDemoJobs = process.env.NODE_ENV !== 'production' && seedOption !== 'false';
 
+// Restrict new personal data, SQLite journals and quota files before opening databases.
+// Existing permissions are not changed; Windows requires account-specific ACLs.
+if (process.platform !== 'win32') process.umask(process.umask() | 0o077);
+
 // Keep personal data outside the directory served by Express.
 const DB_DIR = process.env.DATABASE_DIR || path.join(os.homedir(), '.plataforma-de-recrutamento');
 fs.mkdirSync(DB_DIR, { recursive: true, mode: 0o700 });

@@ -38,6 +38,8 @@ jobs:
         run: node --check server.js
       - name: Run automated tests
         run: npm test
+      - name: Test offline SQLite backup and restoration
+        run: python3 tests/test_local_backup.py -v
       - name: Install Chromium for browser tests
         run: npx playwright install --with-deps chromium
       - name: Run recruitment journey in Chromium
