@@ -16,9 +16,14 @@ class LocalBackup(unittest.TestCase):
         self.data = self.root / "data.sqlite"
         self.limits = self.root / "limits.sqlite"
         with sqlite3.connect(self.data) as db:
-            for table in ("users", "jobs", "applications", "saved_jobs",
-                          "registration_requests", "revoked_tokens"):
-                db.execute(f"CREATE TABLE {table} (value TEXT)")
+            db.executescript("""
+                CREATE TABLE users (value TEXT);
+                CREATE TABLE jobs (value TEXT);
+                CREATE TABLE applications (value TEXT);
+                CREATE TABLE saved_jobs (value TEXT);
+                CREATE TABLE registration_requests (value TEXT);
+                CREATE TABLE revoked_tokens (value TEXT);
+            """)
             db.execute("INSERT INTO users VALUES ('fictional')")
         with sqlite3.connect(self.limits) as db:
             db.execute("CREATE TABLE request_limits (value TEXT)")
