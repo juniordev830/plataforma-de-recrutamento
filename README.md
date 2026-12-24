@@ -4,7 +4,7 @@
 
 API e interface demonstrativa para conectar candidatos, empresas e recrutadores. O repositório combina um frontend HTML/CSS/JavaScript com uma API Node.js/Express e persistência SQLite.
 
-> **Status:** projeto de portfólio em desenvolvimento. A interface usa a API para contas, candidaturas, busca e vagas salvas; ainda requer revisão e testes adicionais antes de uso público.
+> **Escopo da versão 1.0 (demonstração local):** cadastro e login, provisionamento de empresa pelo operador, publicação e busca de vagas, candidaturas, histórico, vagas salvas e exportação de dados próprios. Não é um serviço de recrutamento em produção; recuperação de senha, upload de currículos e painel de gestão de candidatos pela empresa ficam fora desta versão.
 
 ## Mapa de arquitetura
 
@@ -24,10 +24,12 @@ flowchart TD
     subgraph Storage["Persistência e cadastro"]
         Registration("Confirmação de conta<br/>registration.js")
         DB("SQLite local<br/>users · jobs · applications<br/>saved_jobs · revoked_tokens<br/>registration_requests")
+        Quotas("SQLite de cotas<br/>request_limits · HMAC")
     end
     Browser -->|HTTP JSON| Routes
     Routes -->|valida token| Auth
     Routes -->|aplica limites| Limits
+    Limits -->|incremento atômico| Quotas
     Routes -->|verifica transporte| Transport
     Routes -->|cadastro| Registration
     Routes -->|consulta / grava| DB
@@ -36,7 +38,7 @@ flowchart TD
     classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
     class Browser client
     class Routes,Auth,Limits,Transport service
-    class Registration,DB data
+    class Registration,DB,Quotas data
     style UI fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
     style HTTP fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
     style Storage fill:#FFF4E8,stroke:#A07146,color:#462D1A,rx:12,ry:12
@@ -54,7 +56,7 @@ paginação das candidaturas consulta somente a conta autenticada. Consulte a
 ## Funcionalidades da API
 
 - Cadastro e autenticação de usuários com JWT.
-- Hash de senhas com bcrypt.
+- Hash de senhas versionado com SHA-256 e bcrypt; atualização de hashes legados no login.
 - Consulta de vagas.
 - Publicação de vagas por contas de empresa/recrutador.
 - Candidaturas vinculadas ao usuário autenticado e a vagas existentes.
@@ -132,6 +134,8 @@ Os testes usam um banco SQLite temporário e não devem alterar seu banco local.
 | DELETE | `/api/saved-jobs/{jobId}` | Candidato | Remover uma vaga salva |
 | POST | `/api/applications` | Candidato | Candidatar-se usando `jobId` |
 | GET | `/api/applications` | Candidato | Listar suas candidaturas |
+| POST | `/api/logout` | Autenticado | Revogar o token apresentado |
+| GET | `/api/privacy/export` | Candidato | Exportar dados próprios em páginas |
 
 Para os endpoints protegidos, envie `Authorization: Bearer <token>`. Os formatos completos estão em [`docs/TECNICO.md`](docs/TECNICO.md). O nome do esquema Bearer não diferencia maiúsculas de minúsculas e admite um ou mais espaços antes do token; envie apenas um cabeçalho Authorization e um token, sem vírgulas ou espaços internos.
 
@@ -144,6 +148,8 @@ A ordem é aplicada antes da paginação, sem alterar os filtros.
 A página inicial também oferece busca por cargo, empresa ou local e filtro por
 tipo de contrato. Use **Limpar** para voltar à lista completa. A busca consulta
 as vagas cadastradas neste projeto; ela não reúne vagas de outras plataformas.
+A primeira inicialização com catálogo vazio insere quatro vagas demonstrativas,
+que não representam oportunidades reais verificadas.
 
 Após entrar como candidato, use **Salvar vaga** e acesse **Vagas salvas**.
 As vagas ficam vinculadas à conta no banco SQLite da aplicação; sair do
@@ -158,7 +164,10 @@ conectar-se à mesma instalação da aplicação e entrar na mesma conta.
 - Tipos de conta e entradas de vagas são validados no servidor.
 - A empresa da vaga e os dados de candidatura são derivados da identidade autenticada, não confiados ao corpo enviado pelo cliente.
 - Candidaturas repetidas para a mesma vaga são impedidas por índice único.
-- Corpo de requisição limitado e origens CORS configuráveis.
+- Corpo de requisição limitado, origens CORS configuráveis, CSP baseada nos hashes dos blocos da interface e respostas da API sem cache.
+- Cotas persistidas em SQLite; consulte [limites e condições](docs/RATE_LIMITING.md).
+- Token em memória no navegador (recarregar exige novo login); logout revoga a sessão apresentada.
+- Em modo de cadastro verificado, confirmação por e-mail depende de SMTP configurado. Não envie dados reais durante os testes.
 
 Estas medidas melhoram a segurança básica, mas não representam uma auditoria completa nem tornam o sistema automaticamente pronto para produção.
 
@@ -198,12 +207,12 @@ Para depurar alterações, consulte também a [arquitetura](docs/arquitetura.md)
 
 ## Auditoria técnica
 
-Consulte [`docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md`](docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md) para os achados iniciais, prioridades e verificações pendentes. A auditoria é estática; não considere os testes como aprovados até executá-los.
+Consulte [`docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md`](docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md) para os achados iniciais, prioridades e verificações pendentes. O relatório preserva o diagnóstico histórico; a atualização de situação ao início do documento distingue correções já implementadas de pendências de produção.
 
 ## Próximas melhorias
 
-- Evoluir autenticação do navegador e política de recuperação de senha.
-- Usar rate limiting compartilhado quando houver múltiplas instâncias.
+- Implementar recuperação de senha e avaliar ciclo de vida de sessões para uso público.
+- Avaliar rate limiting global para réplicas em hosts distintos (o SQLite local já compartilha cotas entre processos no mesmo arquivo).
 - Criar testes de integração para todos os endpoints e cenários de erro.
 - Documentar OpenAPI/Swagger e adicionar migrações de banco.
 - Implementar um painel de recrutador para acompanhar candidaturas às vagas da própria empresa.
