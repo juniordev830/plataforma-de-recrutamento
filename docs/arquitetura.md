@@ -49,7 +49,7 @@ A API usa consultas SQL parametrizadas. O nome da empresa vem da conta autentica
 
 ## Persistência
 
-SQLite é utilizado para desenvolvimento local e demonstração. Antes de uma implantação com múltiplos processos ou alta disponibilidade, devem ser avaliados um banco gerenciado, migrações, backups e uma estratégia explícita de concorrência.
+SQLite é utilizado para desenvolvimento local e demonstração. A inicialização insere exemplos em uma única instrução somente quando o catálogo local está vazio e `SEED_DEMO_JOBS` permite. Em produção, a criação de vagas fictícias é proibida; a opção não altera registros existentes. Antes de uma implantação com múltiplos processos ou alta disponibilidade, devem ser avaliados um banco gerenciado, migrações, backups e uma estratégia explícita de concorrência.
 
 ## Limitações atuais
 

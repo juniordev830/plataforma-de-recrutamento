@@ -22,6 +22,16 @@ if (!JWT_SECRET || JWT_SECRET.trim().length < 32 ||
     JWT_SECRET === 'replace-with-a-random-secret-at-least-32-characters-long') {
   throw new Error('JWT_SECRET deve ser um segredo aleatório de pelo menos 32 caracteres, diferente do valor de exemplo. Configure-o no arquivo .env.');
 }
+// Synthetic vacancies are useful locally but must never be created by production startup.
+const seedOption = process.env.SEED_DEMO_JOBS;
+if (seedOption !== undefined && seedOption !== 'true' && seedOption !== 'false') {
+  throw new Error('SEED_DEMO_JOBS deve ser true ou false.');
+}
+if (process.env.NODE_ENV === 'production' && seedOption === 'true') {
+  throw new Error('SEED_DEMO_JOBS não pode ser habilitado em produção.');
+}
+const seedDemoJobs = process.env.NODE_ENV !== 'production' && seedOption !== 'false';
+
 // Keep personal data outside the directory served by Express.
 const DB_DIR = process.env.DATABASE_DIR || path.join(os.homedir(), '.plataforma-de-recrutamento');
 fs.mkdirSync(DB_DIR, { recursive: true, mode: 0o700 });
@@ -184,8 +194,7 @@ async function initializeDatabase() {
     )
   `);
 
-  const jobsCount = await get('SELECT COUNT(*) as count FROM jobs');
-  if ((jobsCount?.count || 0) === 0) {
+  if (seedDemoJobs) {
     const defaultJobs = [
       {
         title: 'Desenvolvedor Front-end',
@@ -225,13 +234,16 @@ async function initializeDatabase() {
       }
     ];
 
-    for (const job of defaultJobs) {
-      await run(
-        `INSERT INTO jobs (title, company, location, type, typeLabel, description, short)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [job.title, job.company, job.location, job.type, job.typeLabel, job.description, job.short]
-      );
-    }
+    // A single SQLite statement makes the empty check and all four inserts atomic.
+    const values = defaultJobs.map(job => [
+      job.title, job.company, job.location, job.type, job.typeLabel, job.description, job.short
+    ]);
+    await run(`
+      WITH demo(title, company, location, type, typeLabel, description, short)
+      AS (VALUES ${values.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')})
+      INSERT INTO jobs (title, company, location, type, typeLabel, description, short)
+      SELECT * FROM demo WHERE NOT EXISTS (SELECT 1 FROM jobs)
+    `, values.flat());
   }
 }
 

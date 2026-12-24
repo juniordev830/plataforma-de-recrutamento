@@ -20,6 +20,7 @@ flowchart TD
         Auth("Bearer e JWT<br/>bearer-auth.js · server.js")
         Limits("Limites de requisições<br/>rate-limits.js")
         Transport("Política de transporte<br/>transport-security.js")
+        Seed("Inicialização e opção local<br/>SEED_DEMO_JOBS")
     end
     subgraph Storage["Persistência e cadastro"]
         Registration("Confirmação de conta<br/>registration.js")
@@ -33,11 +34,12 @@ flowchart TD
     Routes -->|verifica transporte| Transport
     Routes -->|cadastro| Registration
     Routes -->|consulta / grava| DB
+    Seed -->|exemplos opcionais e atômicos| DB
     classDef client fill:#DCECFB,stroke:#587B9A,color:#172C42
     classDef service fill:#DDF2E6,stroke:#498467,color:#193B2C
     classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
     class Browser client
-    class Routes,Auth,Limits,Transport service
+    class Routes,Auth,Limits,Transport,Seed service
     class Registration,DB,Quotas data
     style UI fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
     style HTTP fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
@@ -148,8 +150,13 @@ A ordem é aplicada antes da paginação, sem alterar os filtros.
 A página inicial também oferece busca por cargo, empresa ou local e filtro por
 tipo de contrato. Use **Limpar** para voltar à lista completa. A busca consulta
 as vagas cadastradas neste projeto; ela não reúne vagas de outras plataformas.
-A primeira inicialização com catálogo vazio insere quatro vagas demonstrativas,
-que não representam oportunidades reais verificadas.
+No modo local, a inicialização com catálogo vazio insere quatro vagas demonstrativas
+em uma única operação SQLite; elas não representam oportunidades reais verificadas.
+Defina `SEED_DEMO_JOBS=false` para iniciar uma instalação local sem exemplos.
+Em `NODE_ENV=production`, a criação de exemplos é desativada obrigatoriamente e
+`SEED_DEMO_JOBS=true` é rejeitado antes de abrir o banco. A opção não apaga vagas
+existentes: uma instalação de demonstração não deve ser reaproveitada como base
+de produção sem revisão de dados. Use um banco novo para dados reais.
 
 Após entrar como candidato, use **Salvar vaga** e acesse **Vagas salvas**.
 As vagas ficam vinculadas à conta no banco SQLite da aplicação; sair do
@@ -237,3 +244,9 @@ Mantido por [João Junior](https://github.com/juniordev830).
 ### Paginação das próprias candidaturas
 
 `GET /api/applications?limit=20&offset=0`, autenticado como candidato, retorna apenas candidaturas da conta, na ordem decrescente de ID, com cabeçalhos `X-Total-Count`, `X-Page-Limit` e `X-Page-Offset`. Aceita limite de 1 a 100 e deslocamento de 0 a 100000; se só um parâmetro for informado, os padrões são 50 e 0. A contagem e a página pertencem à mesma leitura SQLite, inclusive quando a página está vazia. Sem os parâmetros, a listagem legada permanece intacta.
+
+## Licença e distribuição
+
+O metadado `package.json` indica MIT, mas não há um arquivo LICENSE versionado.
+Confirme o texto de licença e os direitos sobre os recursos antes de redistribuir
+comercialmente. A versão local demonstrativa não certifica prontidão de produção.

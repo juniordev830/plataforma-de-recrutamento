@@ -151,3 +151,11 @@ O primeiro POST em `/api/register` devolve 202 com resposta uniforme para endere
 O candidato pode usar **Baixar meus dados** para obter perfil, candidaturas e vagas salvas. `GET /api/privacy/export` oferece as mesmas informações em páginas autenticadas. Senhas, códigos e credenciais de sessão ficam fora da exportação.
 
 O responsável pela implantação deve definir finalidade, base legal, retenção e canal para solicitações de titulares. Para pedidos de correção ou eliminação, verifique a identidade e as hipóteses de conservação aplicáveis antes de alterar dados. [Direitos dos titulares e formas de exercício](https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados-1/direito-dos-titulares)
+
+### Catálogo inicial
+
+No modo local, o catálogo vazio recebe vagas demonstrativas por padrão.
+`SEED_DEMO_JOBS=false` permite iniciar sem exemplos. Em produção, a geração dos
+exemplos é desativada e o valor `true` é rejeitado. A inserção local é atômica
+com a verificação de catálogo vazio e não modifica registros existentes. Desativar
+a opção não remove dados anteriores; não reutilize uma base fictícia para dados reais.
