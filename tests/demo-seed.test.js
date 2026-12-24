@@ -20,6 +20,7 @@ function initialize(dir, mode, seed) {
   delete env.SEED_DEMO_JOBS;
   if (seed !== undefined) env.SEED_DEMO_JOBS = seed;
   return spawnSync(process.execPath, ['-e', `
+    if (process.platform !== 'win32') process.umask(0);
     const { app, db, initializeDatabase } = require('./server');
     (async () => {
       await initializeDatabase();
@@ -75,4 +76,35 @@ test('invalid option and production demo opt-in fail before creating database', 
     assert.match(result.stderr, /SEED_DEMO_JOBS/);
     assert.deepEqual(fs.readdirSync(dir), []);
   }
+});
+
+test('new personal and rate-limit databases are private even with a permissive inherited umask', { skip: process.platform === 'win32' }, t => {
+  const dir = fixture(t);
+  jobs(initialize(dir, 'development'));
+  for (const name of ['test.sqlite', 'limits.sqlite']) {
+    assert.equal(fs.statSync(path.join(dir, name)).mode & 0o077, 0, name);
+  }
+});
+
+test('offline snapshot of actual app databases restores the catalog without modifying source', t => {
+  const dir = fixture(t);
+  const before = jobs(initialize(dir, 'development'));
+  const db = path.join(dir, 'test.sqlite');
+  const quotas = path.join(dir, 'limits.sqlite');
+  const source = [fs.readFileSync(db), fs.readFileSync(quotas)];
+  const backup = path.join(dir, 'backup');
+  const restored = path.join(dir, 'restored');
+  const script = path.join(__dirname, '..', 'scripts', 'local_backup.py');
+  for (const args of [['backup', db, quotas, backup], ['restore', backup, restored]]) {
+    const result = spawnSync(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [script, ...args], { encoding: 'utf8', timeout: 20000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  assert.deepEqual(fs.readFileSync(db), source[0]);
+  assert.deepEqual(fs.readFileSync(quotas), source[1]);
+  assert.deepEqual(fs.readFileSync(path.join(restored, 'database.sqlite')), source[0]);
+  assert.deepEqual(fs.readFileSync(path.join(restored, 'limits.sqlite')), source[1]);
+  // Reopen the restored data using the actual server's custom fixture paths.
+  fs.renameSync(path.join(restored, 'database.sqlite'), path.join(restored, 'test.sqlite'));
+  assert.deepEqual(jobs(initialize(restored, 'development', 'false')), before);
 });

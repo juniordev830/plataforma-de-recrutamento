@@ -120,7 +120,7 @@ node --check server.js
 
 Para testar o fluxo no Chromium, execute `npx playwright install chromium` e `npm run test:e2e`. O teste cria uma vaga pela API de empresa e, pela interface, verifica o cadastro, a busca, as vagas salvas, a candidatura e o histórico.
 
-Os testes usam um banco SQLite temporário e não devem alterar seu banco local.
+Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar e verificar cópias offline dos dois bancos sem substituir arquivos existentes. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup não criptografa os dados.
 
 ## Endpoints
 
