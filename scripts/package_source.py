@@ -11,7 +11,7 @@ FILES = (
     ".github/workflows/interface-chrome.yml", ".github/workflows/security.yml",
     ".vscode/tasks.json", ".vscode/mcp.json", "README.md", "VSCODE_SETUP.md", "package.json", "package-lock.json",
     "server.js", "index.html", "bearer-auth.js", "rate-limits.js", "registration.js",
-    "transport-security.js", "playwright.config.cjs",
+    "transport-security.js", "database-paths.js", "playwright.config.cjs",
     "docs/AUDITORIA_E_PLANO_DE_MELHORIAS.md", "docs/BACKUP_LOCAL.md",
     "docs/BANCO_DE_DADOS.md", "docs/ENGENHARIA_REVERSA.md", "docs/GUIA_DE_VALIDACAO.md",
     "docs/PROVISIONAMENTO.md", "docs/RATE_LIMITING.md", "docs/TECNICO.md",

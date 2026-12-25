@@ -9,6 +9,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
 const { createRateStore, createLimiter } = require('./rate-limits');
+const { validateDatabasePaths } = require('./database-paths');
 const { requireSecureTransport } = require('./transport-security');
 const { createVerifiedRegistration, validDeliveryAddress } = require('./registration');
 require('dotenv').config();
@@ -39,12 +40,14 @@ if (process.platform !== 'win32') process.umask(process.umask() | 0o077);
 // Keep personal data outside the directory served by Express.
 const DB_DIR = process.env.DATABASE_DIR || path.join(os.homedir(), '.plataforma-de-recrutamento');
 fs.mkdirSync(DB_DIR, { recursive: true, mode: 0o700 });
-const DB_PATH = process.env.DATABASE_PATH || path.join(DB_DIR, 'database.sqlite');
+const configuredDatabasePath = process.env.DATABASE_PATH || path.join(DB_DIR, 'database.sqlite');
+const [DB_PATH, RATE_DB_PATH] = validateDatabasePaths(
+  configuredDatabasePath, process.env.RATE_LIMIT_DATABASE_PATH || `${configuredDatabasePath}.limits`);
 
 // O proxy é desabilitado por padrão; nunca aceite X-Forwarded-For de clientes.
 const trustedProxy = process.env.TRUSTED_PROXY_CIDRS?.split(',').map(x=>x.trim()).filter(Boolean);
 if (trustedProxy?.length) app.set('trust proxy', trustedProxy);
-const rateStore = createRateStore(process.env.RATE_LIMIT_DATABASE_PATH || `${DB_PATH}.limits`, JWT_SECRET);
+const rateStore = createRateStore(RATE_DB_PATH, JWT_SECRET);
 app.locals.rateStore = rateStore;
 const limit = (scope, count, window, identity) => createLimiter(rateStore, scope, count, window, identity);
 const publicLimiter = limit('api-ip', 600, 60_000);

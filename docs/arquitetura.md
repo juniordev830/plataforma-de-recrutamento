@@ -19,6 +19,7 @@ A publicação de vagas depende da API e do provisionamento pelo operador; não 
 ### Backend
 
 - `server.js`: rotas Express, autenticação JWT, validação das entradas e operações de banco.
+- `database-paths.js`: valida nomes distintos e arquivos regulares, sem links finais, para os bancos e seus sidecars antes de abrir conexões.
 - SQLite: banco principal fora da raiz pública (padrão `~/.plataforma-de-recrutamento/database.sqlite`); cotas em SQLite separado.
 - `bearer-auth.js`, `rate-limits.js`, `transport-security.js` e `registration.js`: token, cotas, transporte e confirmação de cadastro.
 - `package.json`: dependências e comandos de execução/teste.

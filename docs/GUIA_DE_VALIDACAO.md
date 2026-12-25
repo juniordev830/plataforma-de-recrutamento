@@ -14,3 +14,5 @@ O projeto combina interface HTML/JavaScript (`index.html`), API Node.js (`server
 ## Critérios antes de publicar
 
 Não confundir interface ilustrativa com fluxo produtivo. Documentar separadamente o que a API realmente expõe, dependências externas necessárias, migrações e fluxo de recuperação de dados. Verificar segredos fora do Git, política de armazenamento de currículos, tratamento de dados pessoais e eventual base legal LGPD. O ambiente atual é demonstrativo e exige revisão de segurança antes de receber candidatos reais.
+
+A inicialização deve recusar caminhos coincidentes e sobreposição com os nomes auxiliares SQLite, bem como links simbólicos/físicos nos dois bancos e sidecars. `node --test tests/demo-seed.test.js` usa somente arquivos fictícios e confirma que os bytes das origens sejam preservados, além de validar recuperação em caminhos distintos.

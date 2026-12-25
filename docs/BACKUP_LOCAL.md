@@ -38,9 +38,12 @@ bancos, integridade SHA-256 e igualdade dos arquivos originais antes/depois.
 Recusa links simbólicos nos arquivos, sidecars, backup incompleto, arquivos
 inesperados e destinos existentes. No Unix os novos arquivos têm permissões
 somente para o proprietário (ou mais restritivas conforme umask); configure
-ACLs no Windows. Os pais dos caminhos devem ser confiáveis e privados. A
-aplicação também restringe a umask do processo antes de abrir o SQLite no
-Unix. Permissões de arquivos antigos e de diretórios existentes não são
+ACLs no Windows. Os pais dos caminhos devem ser confiáveis e privados. A aplicação também restringe a umask do processo no Unix e valida os
+destinos de ambos os bancos e de seus arquivos auxiliares antes de abrir o
+SQLite. Nomes sobrepostos, links simbólicos finais, múltiplos links físicos e
+objetos não regulares são recusados. A configuração exige arquivos em disco e
+recusa o nome especial SQLite `:memory:`, em vez de convertê-lo em arquivo. Essa inspeção não torna diretórios
+controlados por terceiros seguros: ela não é atômica com a abertura. Permissões de arquivos antigos e de diretórios existentes não são
 alteradas: revise-as com o servidor parado.
 
 Não é backup online, não coordena transações entre dois bancos vivos e não
