@@ -250,3 +250,33 @@ Mantido por [João Junior](https://github.com/juniordev830).
 O metadado `package.json` indica MIT, mas não há um arquivo LICENSE versionado.
 Confirme o texto de licença e os direitos sobre os recursos antes de redistribuir
 comercialmente. A versão local demonstrativa não certifica prontidão de produção.
+
+## Pacote de fontes e reversão local
+
+Em um checkout Git da revisão desejada, use Python 3 e Git para produzir dois
+arquivos de fontes idênticos (nome contém a versão de `package.json` e 12
+caracteres do commit):
+
+```bash
+mkdir -p /tmp/recrutamento-pacote
+python3 scripts/package_source.py /tmp/recrutamento-pacote
+sha256sum /tmp/recrutamento-pacote/*.tar.gz
+```
+
+O manifesto explícito inclui apenas código, configuração de exemplo, lockfile,
+documentação e testes. Não inclui `.git`, `.env`, bancos SQLite, dependências
+instaladas ou artefatos locais. O empacotador lê exclusivamente o commit
+atual, não alterações ainda não commitadas, e recusa substituir um arquivo
+de saída existente. A CI compara duas gerações e executa os testes a partir
+da extração limpa, incluindo a interface em Chromium. Não há publicação
+automática.
+
+Extraia em uma pasta nova, execute `npm ci`, configure um novo segredo
+local e siga as instruções de instalação acima. Para reversão de código,
+use o pacote de uma revisão anteriormente validada numa pasta separada.
+Antes de reutilizar dados, pare a aplicação, faça backup conforme
+[BACKUP_LOCAL.md](docs/BACKUP_LOCAL.md) e valide a restauração em uma cópia
+isolada: a troca de código não reverte automaticamente o esquema ou os
+registros. O pacote não inclui dados pessoais. A distribuição comercial
+depende da confirmação dos direitos autorais e licenças das dependências;
+o campo MIT no manifesto não substitui essa verificação.
