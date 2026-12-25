@@ -328,3 +328,46 @@ test('401 no login informa credenciais inválidas sem acionar expiração de ses
   assert.equal(page.requests.length, 2);
   assert.equal(page.element('auth-panel').classList.contains('hidden'), false);
 });
+
+test('encerrar sessão limpa os campos de identidade e senha do formulário de acesso', async () => {
+  const page = createPage();
+  await loginCandidate(page, { id: 3, title: 'Exemplo', company: 'Fictícia' });
+  page.element('name').value = 'Pessoa Fictícia';
+  page.element('password').value = 'temporary-fixture';
+  page.element('logout').handlers.click();
+  assert.equal(page.element('email').value, '');
+  assert.equal(page.element('name').value, '');
+  assert.equal(page.element('password').value, '');
+  assert.equal(page.element('confirmation-code').value, '');
+});
+
+test('exportação antiga deixa de bloquear a nova sessão e não desbloqueia uma exportação atual', async () => {
+  const page = createPage();
+  await loginCandidate(page, { id: 3, title: 'Exemplo', company: 'Fictícia' });
+  const old = page.element('export-profile').handlers.click();
+  const oldRequest = page.requests.findLastIndex(r => r.url.startsWith('/api/privacy/export'));
+  assert.equal(page.element('export-profile').disabled, true);
+  page.element('logout').handlers.click();
+  assert.equal(page.element('export-profile').disabled, false);
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/logout'), {});
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/jobs'), []);
+  await flush();
+  const login = page.element('auth-form').handlers.submit({ preventDefault() {} });
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/login'), {token:'second', user:{id:2,name:'Segunda pessoa fictícia',email:'second@example.test',role:'candidate'}});
+  await flush();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), []);
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/applications'), []);
+  await flush();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/jobs'), []);
+  await login;
+  const current = page.element('export-profile').handlers.click();
+  const currentRequest = page.requests.findLastIndex(r => r.url.startsWith('/api/privacy/export'));
+  page.reply(oldRequest, { message:'Erro antigo' }, false);
+  await old;
+  assert.equal(page.element('export-profile').disabled, true);
+  assert.equal(page.element('profile-status').textContent, 'Preparando seus dados…');
+  page.reply(currentRequest, {message:'Falha fictícia atual'}, false);
+  await current;
+  assert.equal(page.element('export-profile').disabled, false);
+  assert.equal(page.element('profile-status').textContent, 'Falha fictícia atual');
+});

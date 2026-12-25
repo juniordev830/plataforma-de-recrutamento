@@ -71,6 +71,9 @@ test('candidato encontra, salva e acompanha a candidatura à vaga publicada', as
   expect(exported.savedJobs).toHaveLength(1);
   await page.getByRole('button', { name: 'Sair da conta' }).click();
   await expect(page.locator('#applications-section')).toBeHidden();
+  await expect(page.getByLabel('E-mail')).toHaveValue('');
+  await expect(page.getByLabel('Nome completo')).toHaveValue('');
+  await expect(page.getByLabel('Senha')).toHaveValue('');
 });
 
 test('envio pendente não duplica candidatura entre vagas abertas e salvas', async ({ page }) => {

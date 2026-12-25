@@ -13,7 +13,7 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 ```mermaid
 flowchart TD
     subgraph UI["Interface local"]
-        Browser("Cadastro, vagas e candidaturas<br/>index.html")
+        Browser("Cadastro, vagas, candidaturas e sessão<br/>index.html")
     end
     subgraph HTTP["API Express"]
         Routes("Rotas e validação<br/>server.js")
@@ -174,7 +174,7 @@ conectar-se à mesma instalação da aplicação e entrar na mesma conta.
 - Candidaturas repetidas para a mesma vaga são impedidas por índice único.
 - Corpo de requisição limitado, origens CORS configuráveis, CSP baseada nos hashes dos blocos da interface e respostas da API sem cache.
 - Cotas persistidas em SQLite; consulte [limites e condições](docs/RATE_LIMITING.md).
-- Token em memória no navegador (recarregar exige novo login); logout revoga a sessão apresentada.
+- Token em memória no navegador (recarregar exige novo login); logout revoga a sessão apresentada. Ao sair ou expirar a sessão, a interface limpa os campos de acesso e descarta respostas pendentes de exportação, sem bloquear o download da conta seguinte. Arquivos já baixados e dados armazenados pelo gerenciador de senhas do navegador não são apagados.
 - Em modo de cadastro verificado, confirmação por e-mail depende de SMTP configurado. Não envie dados reais durante os testes.
 
 Estas medidas melhoram a segurança básica, mas não representam uma auditoria completa nem tornam o sistema automaticamente pronto para produção.
