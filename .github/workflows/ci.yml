@@ -44,3 +44,16 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run recruitment journey in Chromium
         run: npm run test:e2e
+      - name: Verify exact-commit source package
+        run: |
+          mkdir -p /tmp/source-one /tmp/source-two /tmp/source-extract
+          one=$(python3 scripts/package_source.py /tmp/source-one)
+          two=$(python3 scripts/package_source.py /tmp/source-two)
+          cmp "$one" "$two"
+          sha256sum "$one"
+          tar -xzf "$one" -C /tmp/source-extract
+          cd /tmp/source-extract/plataforma-de-recrutamento-*
+          npm ci --no-audit --no-fund
+          npm test
+          python3 tests/test_local_backup.py -v
+          npm run test:e2e
