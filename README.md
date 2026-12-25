@@ -20,7 +20,7 @@ flowchart TD
         Auth("Bearer e JWT<br/>bearer-auth.js · server.js")
         Limits("Limites de requisições<br/>rate-limits.js")
         Transport("Política de transporte<br/>transport-security.js")
-        Seed("Inicialização e opção local<br/>SEED_DEMO_JOBS")
+        Seed("Inicialização e opção local<br/>database-paths.js · SEED_DEMO_JOBS")
     end
     subgraph Storage["Persistência e cadastro"]
         Registration("Confirmação de conta<br/>registration.js")
@@ -34,7 +34,8 @@ flowchart TD
     Routes -->|verifica transporte| Transport
     Routes -->|cadastro| Registration
     Routes -->|consulta / grava| DB
-    Seed -->|exemplos opcionais e atômicos| DB
+    Seed -->|valida caminhos e inicializa| DB
+    Seed -->|valida caminhos de cotas| Quotas
     classDef client fill:#DCECFB,stroke:#587B9A,color:#172C42
     classDef service fill:#DDF2E6,stroke:#498467,color:#193B2C
     classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
@@ -120,7 +121,7 @@ node --check server.js
 
 Para testar o fluxo no Chromium, execute `npx playwright install chromium` e `npm run test:e2e`. O teste cria uma vaga pela API de empresa e, pela interface, verifica o cadastro, a busca, as vagas salvas, a candidatura e o histórico.
 
-Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar e verificar cópias offline dos dois bancos sem substituir arquivos existentes. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup não criptografa os dados.
+Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar e verificar cópias offline dos dois bancos sem substituir arquivos existentes. A inicialização verifica os destinos dos dois bancos e dos arquivos auxiliares SQLite antes de abrir conexões: recusa nomes sobrepostos, links simbólicos, múltiplos links físicos e arquivos especiais. O modo `:memory:` não é aceito nesta configuração persistente (não será convertido em arquivo). Use diretórios privados existentes e confiáveis para caminhos personalizados; a inspeção não é atômica com a abertura. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup não criptografa os dados.
 
 ## Endpoints
 

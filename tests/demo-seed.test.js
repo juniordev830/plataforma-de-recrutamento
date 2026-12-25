@@ -11,11 +11,11 @@ function fixture(t) {
   return dir;
 }
 
-function initialize(dir, mode, seed) {
+function initialize(dir, mode, seed, overrides = {}) {
   const env = {
     ...process.env, NODE_ENV: mode, JWT_SECRET: 'synthetic-fixture-only-secret-0123456789',
     DATABASE_DIR: dir, DATABASE_PATH: path.join(dir, 'test.sqlite'),
-    RATE_LIMIT_DATABASE_PATH: path.join(dir, 'limits.sqlite')
+    RATE_LIMIT_DATABASE_PATH: path.join(dir, 'limits.sqlite'), ...overrides
   };
   delete env.SEED_DEMO_JOBS;
   if (seed !== undefined) env.SEED_DEMO_JOBS = seed;
@@ -107,4 +107,52 @@ test('offline snapshot of actual app databases restores the catalog without modi
   // Reopen the restored data using the actual server's custom fixture paths.
   fs.renameSync(path.join(restored, 'database.sqlite'), path.join(restored, 'test.sqlite'));
   assert.deepEqual(jobs(initialize(restored, 'development', 'false')), before);
+});
+
+test('startup rejects shared data/rate paths and SQLite sidecar names before writing', t => {
+  for (const name of ['test.sqlite', 'test.sqlite-journal', 'test.sqlite-wal', 'test.sqlite-shm']) {
+    const dir = fixture(t);
+    const result = initialize(dir, 'development', 'false', {
+      RATE_LIMIT_DATABASE_PATH: path.join(dir, name)
+    });
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /bancos SQLite distintos|destinos SQLite/);
+    assert.deepEqual(fs.readdirSync(dir), []);
+  }
+});
+
+test('startup refuses linked SQLite files and sidecars without changing their targets', { skip: process.platform === 'win32' }, t => {
+  for (const name of ['test.sqlite', 'limits.sqlite', 'test.sqlite-journal', 'limits.sqlite-wal']) {
+    for (const link of [fs.symlinkSync, fs.linkSync]) {
+      const dir = fixture(t);
+      const original = path.join(dir, 'original.sqlite');
+      // A valid synthetic database, never a real personal file.
+      jobs(initialize(dir, 'development', 'false'));
+      fs.renameSync(path.join(dir, 'test.sqlite'), original);
+      const target = path.join(dir, name);
+      fs.rmSync(target, { force: true });
+      link(original, target);
+      const before = fs.readFileSync(original);
+      const entries = fs.readdirSync(dir).sort();
+      const result = initialize(dir, 'development', 'false');
+      assert.ifError(result.error);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /destinos SQLite/);
+      assert.deepEqual(fs.readFileSync(original), before);
+      assert.deepEqual(fs.readdirSync(dir).sort(), entries);
+      assert.equal(fs.statSync(original).ino, fs.statSync(target).ino);
+    }
+  }
+});
+
+test('memory-only SQLite sentinel is not normalized into an on-disk database', t => {
+  for (const field of ['DATABASE_PATH', 'RATE_LIMIT_DATABASE_PATH']) {
+    const dir = fixture(t);
+    const result = initialize(dir, 'development', 'false', { [field]: ':memory:' });
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /destinos SQLite/);
+    assert.deepEqual(fs.readdirSync(dir), []);
+  }
 });
