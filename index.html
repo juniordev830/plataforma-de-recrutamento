@@ -211,6 +211,7 @@
       $('profile-panel').classList.toggle('hidden', !connected);
       $('export-profile').classList.toggle('hidden', !connected || currentUser?.role !== 'candidate');
       $('profile-status').textContent = '';
+      $('export-profile').disabled = false;
       if (connected) {
         $('profile-name').textContent = currentUser.name;
         $('profile-email').textContent = currentUser.email;
@@ -490,6 +491,8 @@
       $('applications').textContent = '';
       $('profile-name').textContent = '';
       $('profile-email').textContent = '';
+      // Do not retain the previous account's identity in the login form.
+      for (const id of ['email', 'name', 'password', 'confirmation-code']) $(id).value = '';
       renderAccount();
       setRegisterMode(false);
       setStatus(message, tone);
@@ -523,7 +526,7 @@
       } catch (error) {
         if (version === sessionVersion) status.textContent = error.message;
       } finally {
-        button.disabled = false;
+        if (version === sessionVersion) button.disabled = false;
       }
     });
 
