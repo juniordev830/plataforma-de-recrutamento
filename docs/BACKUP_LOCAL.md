@@ -35,7 +35,8 @@ acesso e retenção definidos pelo operador. Não envie backups ao GitHub.
 
 O script verifica `quick_check`, chaves estrangeiras, tabelas mínimas dos dois
 bancos, integridade SHA-256 e igualdade dos arquivos originais antes/depois.
-Recusa links simbólicos nos arquivos, sidecars, backup incompleto, arquivos
+Recusa links físicos múltiplos e links simbólicos nos bancos e no manifesto,
+coerentemente com a validação da aplicação. Recusa também sidecars, backup incompleto, arquivos
 inesperados e destinos existentes. No Unix os novos arquivos têm permissões
 somente para o proprietário (ou mais restritivas conforme umask); configure
 ACLs no Windows. Os pais dos caminhos devem ser confiáveis e privados. A aplicação também restringe a umask do processo no Unix e valida os

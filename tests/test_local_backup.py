@@ -57,6 +57,26 @@ class LocalBackup(unittest.TestCase):
         self.run_cli("restore", backup, restored, success=False)
         self.assertFalse(restored.exists())
 
+    @unittest.skipUnless(os.name == "posix", "requires POSIX hard links")
+    def test_reject_hard_linked_database_and_manifest(self):
+        backup, restored = self.root / "backup", self.root / "restored"
+        alias = self.root / "alias.sqlite"
+        for source in (self.data, self.limits):
+            with self.subTest(source=source.name):
+                os.link(source, alias)
+                self.run_cli("backup", self.data, self.limits, backup, success=False)
+                self.assertFalse(backup.exists())
+                alias.unlink()
+        self.run_cli("backup", self.data, self.limits, backup)
+        # Even a checksum-valid backup must not come from an aliased file.
+        for name in ("database.sqlite", "limits.sqlite", "manifest.json"):
+            with self.subTest(name=name):
+                os.link(backup / name, alias)
+                self.run_cli("restore", backup, restored, success=False)
+                self.assertFalse(restored.exists())
+                alias.unlink()
+        self.run_cli("restore", backup, restored)
+
     def test_reject_unclean_and_link_sources(self):
         journal = self.root / "data.sqlite-wal"
         journal.write_bytes(b"unclean")

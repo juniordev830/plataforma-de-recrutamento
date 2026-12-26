@@ -27,6 +27,13 @@ flowchart TD
         DB("SQLite local<br/>users · jobs · applications<br/>saved_jobs · revoked_tokens<br/>registration_requests")
         Quotas("SQLite de cotas<br/>request_limits · HMAC")
     end
+    subgraph Recovery["Recuperação offline (servidor parado)"]
+        Backup("Validação e cópia privada<br/>scripts/local_backup.py")
+        Snapshot("Novo diretório<br/>bancos · manifesto SHA-256")
+    end
+    DB -->|origem sem links| Backup
+    Quotas -->|origem sem links| Backup
+    Backup -->|backup / restauração validada| Snapshot
     Browser -->|HTTP JSON| Routes
     Routes -->|valida token| Auth
     Routes -->|aplica limites| Limits
@@ -41,10 +48,12 @@ flowchart TD
     classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
     class Browser client
     class Routes,Auth,Limits,Transport,Seed service
-    class Registration,DB,Quotas data
+    class Registration,DB,Quotas,Snapshot data
+    class Backup service
     style UI fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
     style HTTP fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
     style Storage fill:#FFF4E8,stroke:#A07146,color:#462D1A,rx:12,ry:12
+    style Recovery fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
     linkStyle default stroke:#51466e,stroke-width:2px
 ```
 
@@ -121,7 +130,7 @@ node --check server.js
 
 Para testar o fluxo no Chromium, execute `npx playwright install chromium` e `npm run test:e2e`. O teste cria uma vaga pela API de empresa e, pela interface, verifica o cadastro, a busca, as vagas salvas, a candidatura e o histórico.
 
-Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar e verificar cópias offline dos dois bancos sem substituir arquivos existentes. A inicialização verifica os destinos dos dois bancos e dos arquivos auxiliares SQLite antes de abrir conexões: recusa nomes sobrepostos, links simbólicos, múltiplos links físicos e arquivos especiais. O modo `:memory:` não é aceito nesta configuração persistente (não será convertido em arquivo). Use diretórios privados existentes e confiáveis para caminhos personalizados; a inspeção não é atômica com a abertura. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup não criptografa os dados.
+Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar e verificar cópias offline dos dois bancos sem substituir arquivos existentes. A inicialização verifica os destinos dos dois bancos e dos arquivos auxiliares SQLite antes de abrir conexões: recusa nomes sobrepostos, links simbólicos, múltiplos links físicos e arquivos especiais. O modo `:memory:` não é aceito nesta configuração persistente (não será convertido em arquivo). Use diretórios privados existentes e confiáveis para caminhos personalizados; a inspeção não é atômica com a abertura. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup/restore também recusa bancos e manifestos com múltiplos links físicos ou links simbólicos; não criptografa os dados.
 
 ## Endpoints
 

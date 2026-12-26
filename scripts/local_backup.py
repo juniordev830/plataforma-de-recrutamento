@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import stat
 import sys
 
 TABLES = {
@@ -22,9 +23,15 @@ def checksum(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def regular_unaliased(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("Arquivo deve ser regular e sem links físicos ou simbólicos.")
+    return info
+
+
 def validate(path, name):
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Arquivo SQLite ausente, especial ou link simbólico.")
+    regular_unaliased(path)
     if any(os.path.lexists(str(path) + suffix) for suffix in ("-wal", "-shm", "-journal")):
         raise ValueError("SQLite com arquivos auxiliares: encerre a aplicação corretamente.")
     # Only use immutable mode after confirming no sidecars, and only offline.
@@ -103,7 +110,7 @@ def main():
         if folder.is_symlink() or not folder.is_dir() or set(p.name for p in folder.iterdir()) != set(TABLES) | {MANIFEST}:
             raise ValueError("Backup incompleto ou com arquivos inesperados.")
         meta = folder / MANIFEST
-        if meta.is_symlink() or not meta.is_file() or meta.stat().st_size > 2048:
+        if regular_unaliased(meta).st_size > 2048:
             raise ValueError("Manifesto inválido.")
         record = json.loads(meta.read_text(encoding="utf-8"))
         sources = {name: folder / name for name in TABLES}
