@@ -14,6 +14,7 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 flowchart TD
     subgraph UI["Interface local"]
         Browser("Cadastro, vagas, candidaturas e sessão<br/>index.html")
+        SavedState("Vagas salvas: estado confirmado<br/>bloqueio até nova consulta")
     end
     subgraph HTTP["API Express"]
         Routes("Rotas e validação<br/>server.js")
@@ -36,6 +37,8 @@ flowchart TD
     Backup -->|backup / restauração validada| Snapshot
     Snapshot -->|verify: valida sem copiar| Backup
     Browser -->|HTTP JSON| Routes
+    Browser -->|vagas salvas| SavedState
+    SavedState -->|consulta própria conta| Routes
     Routes -->|valida token| Auth
     Routes -->|aplica limites| Limits
     Limits -->|incremento atômico| Quotas
@@ -47,7 +50,7 @@ flowchart TD
     classDef client fill:#DCECFB,stroke:#587B9A,color:#172C42
     classDef service fill:#DDF2E6,stroke:#498467,color:#193B2C
     classDef data fill:#FBE8D7,stroke:#A07146,color:#462D1A
-    class Browser client
+    class Browser,SavedState client
     class Routes,Auth,Limits,Transport,Seed service
     class Registration,DB,Quotas,Snapshot data
     class Backup service
@@ -172,7 +175,7 @@ de produção sem revisão de dados. Use um banco novo para dados reais.
 Após entrar como candidato, use **Salvar vaga** e acesse **Vagas salvas**.
 As vagas ficam vinculadas à conta no banco SQLite da aplicação; sair do
 navegador não as apaga. Para acessá-las em outro dispositivo, é preciso
-conectar-se à mesma instalação da aplicação e entrar na mesma conta.
+conectar-se à mesma instalação da aplicação e entrar na mesma conta. Se a consulta de vagas salvas falhar, a interface bloqueia salvar/remover até uma nova consulta bem-sucedida pelo botão **Vagas salvas**. O erro aparece nessa seção; a confirmação de uma alteração já gravada continua visível na lista principal.
 
 ## Segurança implementada na API
 

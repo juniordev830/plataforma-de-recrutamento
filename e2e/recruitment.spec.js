@@ -174,3 +174,32 @@ test('recupera candidatura gravada quando a confirmação se perde', async ({ pa
   expect(posts).toBe(3);
   expect(reads).toBe(1);
 });
+
+test('perda da lista de salvos bloqueia novas alterações até atualização', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: /cadastre-se/i }).click();
+  await page.getByLabel('Nome completo').fill('Pessoa Fictícia de Teste');
+  await page.getByLabel('E-mail').fill('salvos-retry@example.test');
+  await page.getByLabel('Senha').fill(password);
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await expect(page.locator('#profile-name')).toHaveText('Pessoa Fictícia de Teste');
+  await expect(page.locator('#saved-jobs')).toContainText('Você ainda não salvou nenhuma vaga.');
+  const job = page.locator('#jobs .job').filter({ hasText: title });
+  await expect(job.getByRole('button', { name: 'Salvar vaga' })).toBeEnabled();
+  let failNext = true;
+  await page.route('**/api/saved-jobs', async route => {
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 503, json: { message: 'Falha fictícia' } });
+    }
+    return route.continue();
+  });
+  await job.getByRole('button', { name: 'Salvar vaga' }).click();
+  await expect(job.getByRole('button', { name: 'Atualize vagas salvas' })).toBeDisabled();
+  await expect(page.locator('#saved-jobs-status')).toContainText('Não foi possível atualizar');
+  await expect(page.locator('#jobs-status')).toHaveText('Vaga salva na sua conta.');
+  await page.getByRole('button', { name: 'Vagas salvas', exact: true }).click();
+  await expect(job.getByRole('button', { name: 'Remover dos salvos' })).toBeEnabled();
+  await expect(page.locator('#saved-jobs')).toContainText(title);
+  await expect(page.locator('#saved-jobs-status')).toHaveText('');
+});

@@ -371,3 +371,26 @@ test('exportação antiga deixa de bloquear a nova sessão e não desbloqueia um
   assert.equal(page.element('export-profile').disabled, false);
   assert.equal(page.element('profile-status').textContent, 'Falha fictícia atual');
 });
+
+test('falha na atualização de vagas salvas impede comandos sobre estado desconhecido até nova consulta', async () => {
+  const job = { id: 3, title: 'Vaga fictícia', company: 'Exemplo', location: 'Natal' };
+  const page = createPage();
+  await loginCandidate(page, job);
+  // The save was confirmed, but reloading the collection failed.
+  const save = page.element('jobs').buttons['.save-job'][0].handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs/3'), { jobId: 3, saved: true });
+  await flush();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), { message: 'Falha fictícia' }, false, 503);
+  await save;
+  assert.match(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
+  assert.match(page.element('saved-jobs-status').textContent, /atualizar/i);
+  const count = page.requests.length;
+  await page.element('jobs').buttons['.save-job'][0].handlers.click();
+  assert.equal(page.requests.length, count);
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [job]);
+  await flush();
+  assert.match(page.element('jobs').innerHTML, /Remover dos salvos/);
+  assert.doesNotMatch(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
+  assert.equal(page.element('saved-jobs-status').textContent, '');
+});
