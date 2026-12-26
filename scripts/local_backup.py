@@ -58,8 +58,8 @@ def validate(path, name):
                                                 else "database.sqlite")] & tables:
             raise ValueError("Banco não corresponde ao tipo esperado.")
         for table in TABLES[name]:
-            # Constant table names from our allowlist; never interpolate input.
-            actual = {row[1].casefold() for row in db.execute(f'PRAGMA table_info("{table}")')}
+            # Bind table names even though the current allowlist is constant.
+            actual = {row[0].casefold() for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,))}
             required = {column.casefold() for column in COLUMNS[table].split()}
             if not required <= actual:
                 raise ValueError("Banco não possui as colunas mínimas exigidas.")
