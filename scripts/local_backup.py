@@ -106,6 +106,35 @@ def publish(sources, expected, destination, *, manifest):
         raise
 
 
+def unique_fields(pairs):
+    record = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError("Manifesto contém chaves repetidas.")
+        record[key] = value
+    return record
+
+
+def verify_backup(folder):
+    if folder.is_symlink() or not folder.is_dir() or set(p.name for p in folder.iterdir()) != set(TABLES) | {MANIFEST}:
+        raise ValueError("Backup incompleto ou com arquivos inesperados.")
+    meta = folder / MANIFEST
+    if regular_unaliased(meta).st_size > 2048:
+        raise ValueError("Manifesto inválido.")
+    with meta.open("rb") as stream:
+        raw = stream.read(2049)
+    if len(raw) > 2048:
+        raise ValueError("Manifesto inválido.")
+    record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(record, dict) or type(record.get("version")) is not int:
+        raise ValueError("Versão do manifesto inválida.")
+    sources = {name: folder / name for name in TABLES}
+    expected = originals(sources)
+    if record != {"version": 1, "sha256": expected}:
+        raise ValueError("Manifesto ou hashes divergentes.")
+    return sources, expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
@@ -115,6 +144,8 @@ def main():
     restore = sub.add_parser("restore")
     for arg in ("backup", "destination"):
         restore.add_argument(arg, type=Path)
+    verify = sub.add_parser("verify")
+    verify.add_argument("backup", type=Path)
     args = parser.parse_args()
     if os.name == "posix":
         previous = os.umask(0o777)
@@ -123,17 +154,10 @@ def main():
         sources = dict(zip(TABLES, (args.database, args.limits)))
         expected = originals(sources)
     else:
-        folder = args.backup
-        if folder.is_symlink() or not folder.is_dir() or set(p.name for p in folder.iterdir()) != set(TABLES) | {MANIFEST}:
-            raise ValueError("Backup incompleto ou com arquivos inesperados.")
-        meta = folder / MANIFEST
-        if regular_unaliased(meta).st_size > 2048:
-            raise ValueError("Manifesto inválido.")
-        record = json.loads(meta.read_text(encoding="utf-8"))
-        sources = {name: folder / name for name in TABLES}
-        expected = originals(sources)
-        if record != {"version": 1, "sha256": expected}:
-            raise ValueError("Manifesto ou hashes divergentes.")
+        sources, expected = verify_backup(args.backup)
+        if args.operation == "verify":
+            print("Backup verificado; nenhum arquivo criado ou alterado.")
+            return
     publish(sources, expected, args.destination, manifest=args.operation == "backup")
     print("Operação concluída em diretório novo; bancos originais preservados.")
 
@@ -141,6 +165,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, sqlite3.Error):
+    except (OSError, ValueError, RecursionError, sqlite3.Error):
         # Never emit absolute paths, SQL or personal data from exceptions.
         sys.exit("Operação recusada. Confira caminhos, integridade, manifesto e permissões.")

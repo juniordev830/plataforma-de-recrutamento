@@ -97,6 +97,40 @@ class LocalBackup(unittest.TestCase):
         self.run_cli("restore", backup, restored, success=False)
         self.assertEqual((restored / "database.sqlite").read_bytes(), self.before[0])
 
+    def test_verify_backup_without_writes(self):
+        backup = self.root / "backup"
+        self.run_cli("backup", self.data, self.limits, backup)
+        before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in backup.iterdir()}
+        root_contents = set(self.root.iterdir())
+        self.run_cli("verify", backup)
+        self.assertEqual(set(self.root.iterdir()), root_contents)
+        self.assertEqual({p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in backup.iterdir()}, before)
+        # Tampering, even with a structurally valid database, must be rejected.
+        with sqlite3.connect(backup / "limits.sqlite") as db:
+            db.execute("UPDATE request_limits SET attempts = 2")
+        self.run_cli("verify", backup, success=False)
+        self.assertEqual(set(self.root.iterdir()), root_contents)
+
+    def test_manifest_rejects_ambiguous_version_and_duplicate_fields(self):
+        backup, restored = self.root / "backup", self.root / "restored"
+        self.run_cli("backup", self.data, self.limits, backup)
+        manifest = backup / "manifest.json"
+        original = json.loads(manifest.read_text())
+        hashes = json.dumps(original["sha256"])
+        for index, content in enumerate((
+            json.dumps({"version": True, "sha256": original["sha256"]}),
+            json.dumps({"version": 1.0, "sha256": original["sha256"]}),
+            '{"version":1,"sha256":{"database.sqlite":"ignored",' + hashes[1:] + '}',
+            '{"version":2,"version":1,"sha256":' + hashes + '}',
+            '{"version":1,"sha256":' + hashes + ',"sha256":' + hashes + '}',
+        )):
+            with self.subTest(index=index):
+                manifest.write_text(content)
+                destination = restored.with_name(f"restored-{index}")
+                self.run_cli("restore", backup, destination, success=False)
+                self.assertFalse(destination.exists())
+                self.run_cli("verify", backup, success=False)
+
     def test_rejects_database_with_expected_tables_but_missing_columns(self):
         with sqlite3.connect(self.data) as db:
             db.execute("ALTER TABLE jobs RENAME COLUMN title TO unrelated")
