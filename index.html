@@ -163,6 +163,7 @@
     let pendingSaves = new Set();
     const pendingApplications = new Set();
     let savedLoading = false;
+    let savedKnown = false;
     let jobsLoading = false;
     let visibleJobs = null;
     let visibleJobsFiltered = false;
@@ -227,6 +228,7 @@
         const id = Number(job.id);
         const validId = Number.isSafeInteger(id) && id > 0;
         const isSaved = savedJobIds.has(id);
+        const savedUnavailable = Boolean(accessToken && (!savedKnown || savedLoading));
         const canSave = !currentUser || currentUser.role === 'candidate';
         return '<article class="job">' +
           '<div class="job-top"><div><h3>' + escapeHtml(job.title) + '</h3><div class="muted">' + escapeHtml(job.company) + ' · ' + escapeHtml(job.location) + '</div></div>' +
@@ -235,9 +237,9 @@
           '<div class="job-actions">' +
           (validId ? '<button class="btn apply" type="button" data-job-id="' + id + '"' + (accessToken ? '' : ' title="Entre para se candidatar"') +
             (pendingApplications.has(id) ? ' aria-disabled="true"' : '') + '>Candidatar-se</button>' : '') +
-          (validId && canSave ? '<button class="btn ghost save-job" type="button" data-job-id="' + id + '" aria-pressed="' + isSaved + '"' +
-            (pendingSaves.has(id) || (accessToken && savedLoading) ? ' disabled' : '') + '>' +
-            (isSaved ? 'Remover dos salvos' : 'Salvar vaga') + '</button>' : '') +
+          (validId && canSave ? '<button class="btn ghost save-job" type="button" data-job-id="' + id + '"' + (savedUnavailable ? '' : ' aria-pressed="' + isSaved + '"') +
+            (pendingSaves.has(id) || savedUnavailable ? ' disabled' : '') + '>' +
+            (savedUnavailable ? 'Atualize vagas salvas' : isSaved ? 'Remover dos salvos' : 'Salvar vaga') + '</button>' : '') +
           '</div></article>';
       }).join('');
       container.querySelectorAll('.apply').forEach((button) => {
@@ -259,7 +261,7 @@
 
     function refreshSavedViews() {
       if (!jobsLoading && visibleJobs !== null) renderJobs(visibleJobs, visibleJobsFiltered);
-      if (accessToken && currentUser?.role === 'candidate' && !savedLoading) {
+      if (accessToken && currentUser?.role === 'candidate' && !savedLoading && savedKnown) {
         renderJobList($('saved-jobs'), savedJobs, 'Você ainda não salvou nenhuma vaga.');
       }
     }
@@ -269,21 +271,25 @@
       const version = sessionVersion;
       const requestId = ++savedRequestSequence;
       savedLoading = true;
+      setJobsStatus('', '', 'saved-jobs-status');
       $('saved-jobs-section').classList.remove('hidden');
       $('saved-jobs').textContent = 'Carregando vagas salvas…';
       refreshSavedViews();
       try {
         const items = await api('/saved-jobs');
         if (version !== sessionVersion || requestId !== savedRequestSequence) return;
-        savedJobs = Array.isArray(items) ? items : [];
+        if (!Array.isArray(items)) throw new Error('Resposta inválida.');
+        savedJobs = items;
         savedJobIds = new Set(savedJobs.map(job => Number(job.id)).filter(Number.isSafeInteger));
+        savedKnown = true;
         savedLoading = false;
         refreshSavedViews();
       } catch (error) {
         if (version !== sessionVersion || requestId !== savedRequestSequence) return;
         savedLoading = false;
-        $('saved-jobs').textContent = error.message;
-        setJobsStatus('Não foi possível atualizar as vagas salvas.', 'error');
+        savedKnown = false;
+        $('saved-jobs').textContent = 'Use Vagas salvas para tentar novamente.';
+        setJobsStatus('Não foi possível atualizar as vagas salvas.', 'error', 'saved-jobs-status');
         if (!jobsLoading && visibleJobs !== null) renderJobs(visibleJobs, visibleJobsFiltered);
       }
     }
@@ -294,7 +300,7 @@
         $('account').scrollIntoView({ behavior: 'smooth' });
         return;
       }
-      if (currentUser.role !== 'candidate' || savedLoading || pendingSaves.has(jobId)) return;
+      if (currentUser.role !== 'candidate' || !savedKnown || savedLoading || pendingSaves.has(jobId)) return;
       const version = sessionVersion;
       const pending = pendingSaves;
       const wasSaved = savedJobIds.has(jobId);
@@ -427,7 +433,7 @@
         pendingApplications.clear();
         syncApplicationButtons();
         savedRequestSequence++;
-        savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false;
+        savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false; savedKnown = false;
         $('saved-jobs-section').classList.add('hidden');
         $('saved-jobs').textContent = '';
         renderAccount();
@@ -482,7 +488,7 @@
       sessionVersion++; savedRequestSequence++;
       pendingApplications.clear();
       syncApplicationButtons();
-      savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false;
+      savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false; savedKnown = false;
       $('saved-jobs-section').classList.add('hidden');
       $('saved-jobs').textContent = '';
       setJobsStatus('');
