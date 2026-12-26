@@ -19,11 +19,15 @@ acesso e retenção definidos pelo operador. Não envie backups ao GitHub.
    Exemplo com caminhos fictícios (substitua pelos seus):
    ```sh
    python3 scripts/local_backup.py backup /privado/database.sqlite /privado/database.sqlite.limits /privado/backup-01
+   python3 scripts/local_backup.py verify /privado/backup-01
    python3 scripts/local_backup.py restore /privado/backup-01 /privado/restaurado-01
    ```
 
    No Windows use `python` (ou o executável Python 3.11+) e caminhos de sua
-   conta. Ambos os destinos devem ser diretórios **novos**. A cópia contém
+   conta. O comando `verify` confere a estrutura, o manifesto e a integridade
+   dos dois bancos sem criar destino nem modificar arquivos. Não substitui um
+   ensaio de restauração; pare a aplicação e utilize diretório privado.
+   Ambos os destinos devem ser diretórios **novos**. A cópia contém
    `database.sqlite` e `limits.sqlite`; configure a aplicação para abrir
    esses dois arquivos restaurados, sem substituir os originais.
 3. Mantenha a configuração e o segredo JWT em armazenamento separado e
@@ -37,7 +41,9 @@ O script verifica `quick_check`, chaves estrangeiras, tabelas e colunas mínimas
 bancos (aceita colunas adicionais, mas não valida todos os tipos, índices ou constraints), integridade SHA-256 e igualdade dos arquivos originais antes/depois.
 Recusa links físicos múltiplos e links simbólicos nos bancos e no manifesto,
 coerentemente com a validação da aplicação. Recusa também sidecars, backup incompleto, arquivos
-inesperados e destinos existentes. No Unix os novos arquivos têm permissões
+inesperados e destinos existentes. Tanto `verify` quanto `restore` exigem
+versão inteira 1 do manifesto e recusam chaves JSON repetidas, inclusive
+nos hashes. No Unix os novos arquivos têm permissões
 somente para o proprietário (ou mais restritivas conforme umask); configure
 ACLs no Windows. Os pais dos caminhos devem ser confiáveis e privados. A aplicação também restringe a umask do processo no Unix e valida os
 destinos de ambos os bancos e de seus arquivos auxiliares antes de abrir o
@@ -46,6 +52,9 @@ objetos não regulares são recusados. A configuração exige arquivos em disco 
 recusa o nome especial SQLite `:memory:`, em vez de convertê-lo em arquivo. Essa inspeção não torna diretórios
 controlados por terceiros seguros: ela não é atômica com a abertura. Permissões de arquivos antigos e de diretórios existentes não são
 alteradas: revise-as com o servidor parado.
+
+A verificação é pontual; não garante que os arquivos permaneçam intactos
+após o comando. A restauração confere novamente os dados.
 
 Não é backup online, não coordena transações entre dois bancos vivos e não
 é proteção contra um operador mal-intencionado (o manifesto não é assinado).
