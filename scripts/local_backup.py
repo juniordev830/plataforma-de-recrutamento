@@ -15,6 +15,17 @@ TABLES = {
                         "registration_requests", "revoked_tokens"},
     "limits.sqlite": {"request_limits"},
 }
+# Required columns used by the current application, not an exact schema dump.
+# Allow additional columns for compatible local migrations.
+COLUMNS = {
+    "users": "id name email password role companyName createdAt",
+    "jobs": "id title company location type typeLabel description short createdAt",
+    "applications": "id userId jobId jobTitle company name email status createdAt",
+    "saved_jobs": "userId jobId createdAt",
+    "registration_requests": "email nonce expiresAt nextAttempt attempts sent",
+    "revoked_tokens": "digest expiresAt",
+    "request_limits": "key attempts expires",
+}
 MANIFEST = "manifest.json"
 
 
@@ -46,6 +57,12 @@ def validate(path, name):
         if not TABLES[name] <= tables or TABLES[("limits.sqlite" if name == "database.sqlite"
                                                 else "database.sqlite")] & tables:
             raise ValueError("Banco não corresponde ao tipo esperado.")
+        for table in TABLES[name]:
+            # Bind table names even though the current allowlist is constant.
+            actual = {row[0].casefold() for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+            required = {column.casefold() for column in COLUMNS[table].split()}
+            if not required <= actual:
+                raise ValueError("Banco não possui as colunas mínimas exigidas.")
 
 
 def copy_private(source, dest):

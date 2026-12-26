@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import pathlib
 import sqlite3
@@ -17,17 +19,63 @@ class LocalBackup(unittest.TestCase):
         self.limits = self.root / "limits.sqlite"
         with sqlite3.connect(self.data) as db:
             db.executescript("""
-                CREATE TABLE users (value TEXT);
-                CREATE TABLE jobs (value TEXT);
-                CREATE TABLE applications (value TEXT);
-                CREATE TABLE saved_jobs (value TEXT);
-                CREATE TABLE registration_requests (value TEXT);
-                CREATE TABLE revoked_tokens (value TEXT);
+                CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'candidate',
+      companyName TEXT,
+      createdAt TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+                CREATE TABLE IF NOT EXISTS jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      company TEXT NOT NULL,
+      location TEXT NOT NULL,
+      type TEXT NOT NULL,
+      typeLabel TEXT NOT NULL,
+      description TEXT NOT NULL,
+      short TEXT,
+      createdAt TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+                CREATE TABLE IF NOT EXISTS applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL,
+      jobId INTEGER NOT NULL,
+      jobTitle TEXT NOT NULL,
+      company TEXT NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'em_analise',
+      createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (userId) REFERENCES users(id)
+    );
+                CREATE TABLE IF NOT EXISTS registration_requests (
+    email TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL,
+    nextAttempt INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    sent INTEGER NOT NULL DEFAULT 0
+  );
+                CREATE TABLE IF NOT EXISTS revoked_tokens (
+    digest TEXT PRIMARY KEY,
+    expiresAt INTEGER NOT NULL
+  );
+                CREATE TABLE IF NOT EXISTS saved_jobs (
+      userId INTEGER NOT NULL,
+      jobId INTEGER NOT NULL,
+      createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (userId, jobId),
+      FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (jobId) REFERENCES jobs(id) ON DELETE CASCADE
+    );
             """)
-            db.execute("INSERT INTO users VALUES ('fictional')")
+            db.execute("INSERT INTO users (name,email,password) VALUES ('fictional','fixture@example.invalid','placeholder')")
         with sqlite3.connect(self.limits) as db:
-            db.execute("CREATE TABLE request_limits (value TEXT)")
-            db.execute("INSERT INTO request_limits VALUES ('fictional')")
+            db.execute("CREATE TABLE request_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL)")
+            db.execute("INSERT INTO request_limits VALUES ('fictional',1,123)")
         self.before = [p.read_bytes() for p in (self.data, self.limits)]
 
     def run_cli(self, *args, success=True):
@@ -48,6 +96,28 @@ class LocalBackup(unittest.TestCase):
         self.run_cli("backup", self.data, self.limits, backup, success=False)
         self.run_cli("restore", backup, restored, success=False)
         self.assertEqual((restored / "database.sqlite").read_bytes(), self.before[0])
+
+    def test_rejects_database_with_expected_tables_but_missing_columns(self):
+        with sqlite3.connect(self.data) as db:
+            db.execute("ALTER TABLE jobs RENAME COLUMN title TO unrelated")
+        self.before = [p.read_bytes() for p in (self.data, self.limits)]
+        destination = self.root / "backup"
+        result = self.run_cli("backup", self.data, self.limits, destination, success=False)
+        self.assertFalse(destination.exists())
+        self.assertNotIn("unrelated", result.stderr)
+
+    def test_rejects_checksum_valid_restore_missing_limits_column(self):
+        backup, restored = self.root / "backup", self.root / "restored"
+        self.run_cli("backup", self.data, self.limits, backup)
+        altered = backup / "limits.sqlite"
+        with sqlite3.connect(altered) as db:
+            db.execute("ALTER TABLE request_limits RENAME COLUMN expires TO unrelated")
+        manifest = backup / "manifest.json"
+        meta = json.loads(manifest.read_text())
+        meta["sha256"]["limits.sqlite"] = hashlib.sha256(altered.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(meta))
+        self.run_cli("restore", backup, restored, success=False)
+        self.assertFalse(restored.exists())
 
     def test_tampered_backup_never_restored(self):
         backup, restored = self.root / "backup", self.root / "restored"

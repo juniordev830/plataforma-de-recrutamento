@@ -33,8 +33,8 @@ acesso e retenção definidos pelo operador. Não envie backups ao GitHub.
    para dados reais. Verifique a recuperação com dados de teste antes de
    qualquer utilização operacional.
 
-O script verifica `quick_check`, chaves estrangeiras, tabelas mínimas dos dois
-bancos, integridade SHA-256 e igualdade dos arquivos originais antes/depois.
+O script verifica `quick_check`, chaves estrangeiras, tabelas e colunas mínimas exigidas pela versão atual dos dois
+bancos (aceita colunas adicionais, mas não valida todos os tipos, índices ou constraints), integridade SHA-256 e igualdade dos arquivos originais antes/depois.
 Recusa links físicos múltiplos e links simbólicos nos bancos e no manifesto,
 coerentemente com a validação da aplicação. Recusa também sidecars, backup incompleto, arquivos
 inesperados e destinos existentes. No Unix os novos arquivos têm permissões
