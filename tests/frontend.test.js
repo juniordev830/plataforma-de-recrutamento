@@ -14,7 +14,9 @@ function createPage() {
     if (!elements.has(id)) {
       const classes = new Set(['saved-jobs-section', 'applications-section', 'profile-panel', 'name-field'].includes(id) ? ['hidden'] : []);
       const item = {
-        value: '', textContent: '', innerHTML: '', handlers: {}, buttons: {},
+        value: '', textContent: '', innerHTML: '', handlers: {}, buttons: {}, attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+        focus() { this.focused = true; },
         classList: {
           add(name) { classes.add(name); },
           remove(name) { classes.delete(name); },
@@ -63,8 +65,11 @@ function createPage() {
   return {
     element,
     requests,
-    reply(index, payload, ok = true, status = ok ? 200 : 400) {
-      requests[index].resolve({ ok, status, json: async () => payload });
+    reply(index, payload, ok = true, status = ok ? 200 : 400, metadata) {
+      const query = new URL(requests[index].url, 'http://localhost').searchParams;
+      const headers = metadata || { 'x-total-count': String(Array.isArray(payload) ? payload.length : 0),
+        'x-page-limit': '50', 'x-page-offset': query.get('offset') || '0' };
+      requests[index].resolve({ ok, status, headers: { get: name => headers[name] ?? null }, json: async () => payload });
     }
   };
 }
@@ -417,4 +422,91 @@ test('alteração de salvos sem confirmação invalida até consulta anterior pe
   await flush();
   assert.match(page.element('jobs').innerHTML, /Remover dos salvos/);
   assert.doesNotMatch(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
+});
+
+test('navegação paginada preserva filtros e usa metadados da resposta', async () => {
+  const page = createPage();
+  const jobs = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, title: 'Vaga fictícia ' + (i + 1) }));
+  const metadata = offset => ({ 'x-total-count': '51', 'x-page-limit': '50', 'x-page-offset': String(offset) });
+  page.reply(0, jobs.slice(0, 50), true, 200, metadata(0));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 1–50 de 51 vagas.');
+  assert.equal(page.element('jobs-prev').disabled, true);
+  assert.equal(page.element('jobs-next').disabled, false);
+  page.element('job-search-text').value = 'fictícia';
+  page.element('job-filter-form').handlers.submit({ preventDefault() {} });
+  page.reply(1, jobs.slice(0, 50), true, 200, metadata(0));
+  await flush();
+  page.element('jobs-next').handlers.click();
+  const query = new URL(page.requests[2].url, 'http://localhost').searchParams;
+  assert.equal(query.get('q'), 'fictícia');
+  assert.equal(query.get('offset'), '50');
+  assert.equal(page.element('jobs-next').disabled, true);
+  page.reply(2, [jobs[50]], true, 200, metadata(50));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 51–51 de 51 vagas.');
+  assert.match(page.element('jobs').innerHTML, /Vaga fictícia 51/);
+  assert.equal(page.element('jobs-next').disabled, true);
+  assert.equal(page.element('jobs-prev').disabled, false);
+  assert.equal(page.element('jobs-page-status').focused, true);
+  page.element('jobs-prev').handlers.click();
+  assert.equal(new URL(page.requests[3].url, 'http://localhost').searchParams.get('offset'), null);
+  page.reply(3, jobs.slice(0, 50), true, 200, metadata(0));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 1–50 de 51 vagas.');
+});
+
+test('paginações com falha preservam deslocamento e não aceitam metadados incoerentes', async () => {
+  const page = createPage();
+  const jobs = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, title: 'Vaga fictícia ' + (i + 1) }));
+  const metadata = offset => ({ 'x-total-count': '51', 'x-page-limit': '50', 'x-page-offset': String(offset) });
+  page.reply(0, jobs.slice(0, 50), true, 200, metadata(0));
+  await flush();
+  page.element('jobs-next').handlers.click();
+  const second = page.requests[1].url;
+  page.reply(1, { message: 'Falha fictícia' }, false, 503);
+  await flush();
+  assert.equal(page.element('jobs-pager').classList.contains('hidden'), true);
+  assert.equal(page.element('jobs-next').disabled, true);
+  assert.equal(page.element('jobs').attributes['aria-busy'], 'false');
+  page.element('retry-jobs').handlers.click();
+  assert.equal(page.requests[2].url, second);
+  page.reply(2, [jobs[50]], true, 200, metadata(0)); // old/wrong offset
+  await flush();
+  assert.match(page.element('jobs').innerHTML, /Resposta de paginação inválida/);
+  page.element('retry-jobs').handlers.click();
+  assert.equal(page.requests[3].url, second);
+  page.reply(3, [jobs[50]], true, 200, metadata(50));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 51–51 de 51 vagas.');
+  page.element('refresh-jobs').handlers.click();
+  assert.equal(page.requests[4].url, second);
+  page.reply(4, [], true, 200, { ...metadata(50), 'x-total-count': '49' });
+  await flush();
+  assert.equal(page.requests[5].url, '/api/jobs');
+  page.reply(5, jobs.slice(0, 49));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 1–49 de 49 vagas.');
+});
+
+test('nova busca invalida página pendente e volta ao primeiro resultado', async () => {
+  const page = createPage();
+  const jobs = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, title: 'Vaga fictícia ' + (i + 1) }));
+  const metadata = offset => ({ 'x-total-count': '51', 'x-page-limit': '50', 'x-page-offset': String(offset) });
+  page.reply(0, jobs.slice(0, 50), true, 200, metadata(0));
+  await flush();
+  page.element('jobs-next').handlers.click();
+  page.element('job-search-text').value = 'nova busca';
+  page.element('job-filter-form').handlers.submit({ preventDefault() {} });
+  const search = new URL(page.requests[2].url, 'http://localhost');
+  assert.equal(search.searchParams.get('offset'), null);
+  assert.equal(search.searchParams.get('q'), 'nova busca');
+  page.reply(2, [{ id: 99, title: 'Resultado da nova busca' }]);
+  await flush();
+  page.reply(1, [jobs[50]], true, 200, metadata(50));
+  await flush();
+  assert.equal(page.element('jobs-page-status').textContent, 'Mostrando 1–1 de 1 vaga.');
+  assert.match(page.element('jobs').innerHTML, /Resultado da nova busca/);
+  assert.doesNotMatch(page.element('jobs').innerHTML, /Vaga fictícia 51/);
+  assert.equal(page.element('jobs-pager').classList.contains('hidden'), true);
 });

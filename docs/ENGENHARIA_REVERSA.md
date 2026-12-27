@@ -2,15 +2,16 @@
 
 ## Objetivo e fluxo
 
-Cadastro, verificação e relacionamento entre candidatos e empresas. Leia server.js para localizar as rotas e as consultas SQLite. registration.js separa a criação de conta, a verificação e a entrega em fila.
+Cadastro, verificação e relacionamento entre candidatos e empresas. Leia server.js para localizar as rotas e as consultas SQLite. A busca pública em index.html valida o total, limite e deslocamento da API antes de apresentar as páginas de vagas. registration.js separa a criação de conta, a verificação e a entrega em fila.
 
 **Tecnologias identificadas** · JavaScript, Express, Node.js.
 
-**Revisão de referência** · `b305a5520a6e`.
+**Revisão de referência** · `4abc80c31071` e incremento de paginação do catálogo.
 
 ```mermaid
 flowchart TD
-    UI["Interface web"] --> API["server.js · Express"]
+    UI["Interface web · filtros e paginação"] -->|HTTP| API["server.js · Express"]
+    API -->|vagas + cabeçalhos de página| UI
     API --> Data["SQLite"]
     API --> Register["registration.js · verificação"]
     Register --> Data
@@ -24,7 +25,7 @@ flowchart TD
 | [playwright.config.cjs](../playwright.config.cjs) | Implementação | — |
 | [registration.js](../registration.js) | Implementação | `validDeliveryAddress`, `createMailer`, `createVerifiedRegistration`, `codeFor`, `enqueue`, `deliverOne`, `createAccount`, `startWorker` |
 | [server.js](../server.js) | Implementação | `run`, `get`, `all`, `initializeDatabase`, `createToken`, `dummyHashForCost`, `passwordMaterial`, `hashPassword`, `verifyPassword` |
-| [index.html](../index.html) | Marcação ou estilos da interface | `escapeHtml`, `setStatus`, `setJobsStatus`, `api`, `renderAccount`, `renderJobList`, `renderJobs`, `refreshSavedViews`, `loadSavedJobs` |
+| [index.html](../index.html) | Marcação ou estilos da interface | `escapeHtml`, `setStatus`, `setJobsStatus`, `api`, `renderAccount`, `renderJobList`, `renderJobs`, `loadJobs`, `showJobPagination`, `refreshSavedViews`, `loadSavedJobs` |
 
 ## Configuração e referências
 

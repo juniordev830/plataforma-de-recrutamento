@@ -34,7 +34,8 @@ Para confirmar que o servidor responde, abra **http://localhost:3001/api/health*
 1. Abra a página inicial.
 2. Consulte a seção **Vagas disponíveis**.
 3. Use o campo de pesquisa e o filtro **Tipo de contrato**; clique em **Buscar**.
-4. Use **Limpar** para restaurar a lista completa.
+4. Se houver mais de 50 resultados, use **Anterior** ou **Próxima** no fim da lista. O resumo acima das vagas informa o intervalo e o total de resultados.
+5. **Atualizar vagas** recarrega a página atual; em caso de falha, **Tentar novamente** recupera a mesma página. Uma nova busca ou **Limpar** volta à primeira página. Novas publicações podem mudar a posição dos itens entre requisições.
 
 Essas vagas vêm do banco SQLite da aplicação (inclusive exemplos adicionados à base vazia). **Não são vagas coletadas automaticamente de outras plataformas.**
 

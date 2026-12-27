@@ -233,3 +233,64 @@ test('confirmação de alteração perdida exige reconciliar salvos antes de edi
   await expect(job.getByRole('button', { name: 'Salvar vaga' })).toBeEnabled();
   await expect(page.locator('#saved-jobs')).toContainText('Você ainda não salvou nenhuma vaga.');
 });
+
+test('catálogo oferece acesso a todas as vagas paginadas e retenta a mesma página', async ({ page }) => {
+  const marker = 'Paginação fictícia E2E';
+  await new Promise((resolve, reject) => db.run(
+    `WITH RECURSIVE fixture(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM fixture WHERE i<51)
+     INSERT INTO jobs(title, company, location, type, typeLabel, description, short)
+     SELECT ? || ' ' || printf('%02d', i), 'Empresa fictícia', 'Local fictício', 'contract',
+            'Contrato', 'Descrição fictícia', 'Resumo de teste' FROM fixture`, [marker],
+    error => error ? reject(error) : resolve()
+  ));
+  try {
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(baseUrl);
+      await page.getByLabel('Cargo, empresa ou local').fill(marker);
+      await page.getByLabel('Tipo de contrato').selectOption('contract');
+      await page.locator('#job-filter-form').getByRole('button', { name: 'Buscar' }).click();
+      const status = page.locator('#jobs-page-status');
+      const previous = page.getByRole('button', { name: 'Anterior', exact: true });
+      const next = page.getByRole('button', { name: 'Próxima', exact: true });
+      await expect(status).toHaveText('Mostrando 1–50 de 51 vagas.');
+      await expect(page.locator('#jobs .job')).toHaveCount(50);
+      await expect(page.locator('#jobs .job').first()).toContainText(marker + ' 51');
+      await expect(previous).toBeDisabled();
+      let failNext = true;
+      const paginationFailure = async route => {
+        if (failNext && new URL(route.request().url()).searchParams.get('offset') === '50') {
+          failNext = false;
+          return route.fulfill({ status: 503, json: { message: 'Falha fictícia de paginação.' } });
+        }
+        return route.continue();
+      };
+      await page.route('**/api/jobs?*', paginationFailure);
+      await next.focus();
+      await page.keyboard.press('Enter');
+      await expect(status).toHaveText('Não foi possível carregar esta página de vagas.');
+      await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+      await page.getByRole('button', { name: 'Tentar novamente' }).click();
+      await expect(status).toHaveText('Mostrando 51–51 de 51 vagas.');
+      await expect(status).toBeFocused();
+      await expect(page.locator('#jobs .job')).toHaveCount(1);
+      await expect(page.locator('#jobs .job')).toContainText(marker + ' 01');
+      await expect(next).toBeDisabled();
+      await expect(previous).toBeEnabled();
+      await page.getByRole('button', { name: 'Atualizar vagas' }).click();
+      await expect(status).toHaveText('Mostrando 51–51 de 51 vagas.');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await previous.click();
+      await expect(status).toHaveText('Mostrando 1–50 de 51 vagas.');
+      await expect(status).toBeFocused();
+      await page.getByLabel('Cargo, empresa ou local').fill('sem resultado fictício');
+      await page.locator('#job-filter-form').getByRole('button', { name: 'Buscar' }).click();
+      await expect(status).toHaveText('0 vagas.');
+      await expect(page.locator('#jobs-pager')).toBeHidden();
+      await page.unroute('**/api/jobs?*', paginationFailure);
+    }
+  } finally {
+    await new Promise((resolve, reject) => db.run('DELETE FROM jobs WHERE title LIKE ?', [marker + '%'],
+      error => error ? reject(error) : resolve()));
+  }
+});
