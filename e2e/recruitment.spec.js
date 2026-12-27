@@ -203,3 +203,33 @@ test('perda da lista de salvos bloqueia novas alterações até atualização', 
   await expect(page.locator('#saved-jobs')).toContainText(title);
   await expect(page.locator('#saved-jobs-status')).toHaveText('');
 });
+
+test('confirmação de alteração perdida exige reconciliar salvos antes de editar novamente', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: /cadastre-se/i }).click();
+  await page.getByLabel('Nome completo').fill('Pessoa Fictícia de Reconciliação');
+  await page.getByLabel('E-mail').fill('reconciliar@example.test');
+  await page.getByLabel('Senha').fill(password);
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await expect(page.locator('#saved-jobs')).toContainText('Você ainda não salvou nenhuma vaga.');
+  const job = page.locator('#jobs .job').filter({ hasText: title });
+  let writes = 0;
+  await page.route('**/api/saved-jobs/*', async route => {
+    if (!['PUT', 'DELETE'].includes(route.request().method())) return route.continue();
+    writes++;
+    const recorded = await route.fetch();
+    expect(recorded.ok()).toBe(true);
+    return route.abort('failed');
+  });
+  await job.getByRole('button', { name: 'Salvar vaga' }).click();
+  await expect(job.getByRole('button', { name: 'Atualize vagas salvas' })).toBeDisabled();
+  expect(writes).toBe(1);
+  await page.getByRole('button', { name: 'Vagas salvas', exact: true }).click();
+  await expect(job.getByRole('button', { name: 'Remover dos salvos' })).toBeEnabled();
+  await job.getByRole('button', { name: 'Remover dos salvos' }).click();
+  await expect(job.getByRole('button', { name: 'Atualize vagas salvas' })).toBeDisabled();
+  expect(writes).toBe(2);
+  await page.getByRole('button', { name: 'Vagas salvas', exact: true }).click();
+  await expect(job.getByRole('button', { name: 'Salvar vaga' })).toBeEnabled();
+  await expect(page.locator('#saved-jobs')).toContainText('Você ainda não salvou nenhuma vaga.');
+});

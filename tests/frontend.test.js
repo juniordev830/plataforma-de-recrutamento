@@ -394,3 +394,27 @@ test('falha na atualização de vagas salvas impede comandos sobre estado descon
   assert.doesNotMatch(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
   assert.equal(page.element('saved-jobs-status').textContent, '');
 });
+
+test('alteração de salvos sem confirmação invalida até consulta anterior pendente', async () => {
+  const job = { id: 3, title: 'Vaga fictícia', company: 'Exemplo', location: 'Natal' };
+  const page = createPage();
+  await loginCandidate(page, job);
+  const save = page.element('jobs').buttons['.save-job'][0].handlers.click();
+  const mutation = page.requests.findLastIndex(r => r.url === '/api/saved-jobs/3');
+  page.element('nav-saved-jobs').handlers.click();
+  const staleRead = page.requests.findLastIndex(r => r.url === '/api/saved-jobs');
+  page.reply(mutation, { message: 'Confirmação indisponível' }, false, 503);
+  await save;
+  page.reply(staleRead, []);
+  await flush();
+  assert.match(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
+  assert.match(page.element('saved-jobs-status').textContent, /confirmação/i);
+  const count = page.requests.length;
+  await page.element('jobs').buttons['.save-job'][0].handlers.click();
+  assert.equal(page.requests.length, count);
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [job]);
+  await flush();
+  assert.match(page.element('jobs').innerHTML, /Remover dos salvos/);
+  assert.doesNotMatch(page.element('jobs').innerHTML, /class="btn ghost save-job"[^>]* disabled/);
+});

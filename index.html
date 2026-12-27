@@ -312,7 +312,16 @@
         setJobsStatus(wasSaved ? 'Vaga removida dos salvos.' : 'Vaga salva na sua conta.', 'success');
         await loadSavedJobs();
       } catch (error) {
-        if (version === sessionVersion) setJobsStatus(error.message, 'error');
+        if (version === sessionVersion) {
+          // A lost response can follow a committed write. Do not allow further
+          // changes based on the old snapshot, including reads already in flight.
+          savedRequestSequence++;
+          savedLoading = false;
+          savedKnown = false;
+          $('saved-jobs').textContent = 'Use Vagas salvas para tentar novamente.';
+          setJobsStatus('Alteração sem confirmação. Atualize as vagas salvas.', 'error', 'saved-jobs-status');
+          setJobsStatus(error.message, 'error');
+        }
       } finally {
         pending.delete(jobId);
         if (version === sessionVersion) refreshSavedViews();
