@@ -17,7 +17,7 @@ flowchart TD
         SavedState("Vagas salvas: estado confirmado<br/>bloqueio em falha de consulta ou confirmação")
     end
     subgraph HTTP["API Express"]
-        Routes("Rotas e validação<br/>server.js")
+        Routes("Rotas, validação e paginação consistente<br/>server.js")
         Auth("Bearer e JWT<br/>bearer-auth.js · server.js")
         Limits("Limites de requisições<br/>rate-limits.js")
         Transport("Política de transporte<br/>transport-security.js")
@@ -159,7 +159,7 @@ Para buscar vagas, use os filtros opcionais `q` e `type` em `GET /api/jobs`. Por
 
 Na API, use `sort=oldest` para consultar as vagas mais antigas primeiro.
 O padrão `sort=newest` mantém as publicações mais recentes primeiro.
-A ordem é aplicada antes da paginação, sem alterar os filtros.
+A ordem é aplicada antes da paginação, sem alterar os filtros. A consulta de vagas obtém o total e a página em uma única leitura SQLite, inclusive em páginas vazias. Requisições separadas podem observar publicações novas; não há snapshot entre páginas.
 
 A página inicial também oferece busca por cargo, empresa ou local e filtro por
 tipo de contrato. Use **Limpar** para voltar à lista completa. A busca consulta

@@ -134,6 +134,59 @@ test('health endpoint reports that the API is running', async () => {
   assert.equal((await response.json()).ok, true);
 });
 
+test('job page and total use the same read snapshot during publication', async () => {
+  const location = 'Local fictício snapshot';
+  const add = title => new Promise((resolve, reject) => {
+    db.run(
+      'INSERT INTO jobs (title, company, location, type, typeLabel, description, short) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [title, 'Empresa fictícia', location, 'fulltime', 'Integral', 'Descrição fictícia', 'Resumo fictício'],
+      error => error ? reject(error) : resolve()
+    );
+  });
+  await add('Vaga inicial fictícia');
+  const originalGet = db.get;
+  const originalAll = db.all;
+  // Force publication after the old separate COUNT and before SELECT.
+  // A combined read observes both the inserted row and the resulting total.
+  let published;
+  db.get = function (sql, params, callback) {
+    if (!sql.startsWith('SELECT COUNT(*) AS total FROM jobs')) return originalGet.call(this, sql, params, callback);
+    published = new Promise((resolve, reject) => {
+      originalGet.call(this, sql, params, (error, row) => {
+        if (error) { callback(error); reject(error); return; }
+        add('Vaga concorrente fictícia').then(() => {
+          callback(null, row);
+          resolve();
+        }, reject);
+      });
+    });
+  };
+  db.all = function (sql, params, callback) {
+    if (sql.startsWith('SELECT * FROM jobs') || sql.includes('WITH page AS (SELECT * FROM jobs')) {
+      published ||= add('Vaga concorrente fictícia');
+      published.then(() => originalAll.call(this, sql, params, callback), callback);
+      return;
+    }
+    return originalAll.call(this, sql, params, callback);
+  };
+  const endpoint = '/api/jobs?' + new URLSearchParams({ location, limit: '5' });
+  try {
+    const response = await request(endpoint);
+    assert.equal(response.status, 200);
+    const jobs = await response.json();
+    assert.equal(Number(response.headers.get('x-total-count')), jobs.length);
+    assert.equal(jobs.length, 2);
+  } finally {
+    db.get = originalGet;
+    db.all = originalAll;
+  }
+  // An empty page still carries the actual total, without a sentinel row.
+  const empty = await request(endpoint + '&offset=5');
+  assert.equal(empty.status, 200);
+  assert.equal(Number(empty.headers.get('x-total-count')), 2);
+  assert.deepEqual(await empty.json(), []);
+});
+
 test('jobs can be filtered by search text and employment type', async () => {
   const response = await request('/api/jobs?q=remoto&type=fulltime');
   assert.equal(response.status, 200);
