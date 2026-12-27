@@ -523,14 +523,18 @@ app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const direction = sort === 'oldest' ? 'ASC' : 'DESC';
-    const [totalRow, jobs] = await Promise.all([
-      get(`SELECT COUNT(*) AS total FROM jobs ${where}`, parameters),
-      all(`SELECT * FROM jobs ${where} ORDER BY id ${direction} LIMIT ? OFFSET ?`, [...parameters, selectedLimit, selectedOffset])
-    ]);
-    res.set('X-Total-Count', String(totalRow.total));
+    // Count and page share one SQLite statement/read snapshot, including
+    // an empty page after the last matching row.
+    const rows = await all(
+      `WITH page AS (SELECT * FROM jobs ${where} ORDER BY id ${direction} LIMIT ? OFFSET ?),
+            total AS (SELECT COUNT(*) AS count FROM jobs ${where})
+       SELECT total.count AS __total, page.* FROM total LEFT JOIN page ON 1=1 ORDER BY page.id ${direction}`,
+      [...parameters, selectedLimit, selectedOffset, ...parameters]
+    );
+    res.set('X-Total-Count', String(rows[0].__total));
     res.set('X-Page-Limit', String(selectedLimit));
     res.set('X-Page-Offset', String(selectedOffset));
-    return res.json(jobs);
+    return res.json(rows.filter(row => row.id !== null).map(({ __total, ...row }) => row));
   } catch (error) {
     console.error('Erro ao listar vagas:', error);
     return res.status(500).json({ message: 'Erro ao listar vagas.' });
