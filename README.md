@@ -13,7 +13,7 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 ```mermaid
 flowchart TD
     subgraph UI["Interface local"]
-        Browser("Cadastro, vagas, candidaturas e sessão<br/>index.html")
+        Browser("Cadastro, vagas paginadas, candidaturas e sessão<br/>index.html")
         SavedState("Vagas salvas: estado confirmado<br/>bloqueio em falha de consulta ou confirmação")
     end
     subgraph HTTP["API Express"]
@@ -36,7 +36,7 @@ flowchart TD
     Quotas -->|origem sem links| Backup
     Backup -->|backup / restauração validada| Snapshot
     Snapshot -->|verify: valida sem copiar| Backup
-    Browser -->|HTTP JSON| Routes
+    Browser -->|HTTP JSON · cabeçalhos de página| Routes
     Browser -->|vagas salvas| SavedState
     SavedState -->|consulta própria conta| Routes
     Routes -->|valida token| Auth
@@ -65,7 +65,8 @@ A [interface](index.html) chama as [rotas da API](server.js), que verificam
 [autenticação](bearer-auth.js), [limites](rate-limits.js) e
 [transporte](transport-security.js). A [confirmação de cadastro](registration.js)
 é um fluxo separado do login. O SQLite mantém os registros localmente; a
-paginação das candidaturas consulta somente a conta autenticada. Consulte a
+paginação das candidaturas consulta somente a conta autenticada. A lista pública
+valida os cabeçalhos de paginação antes de exibir os resultados. Consulte a
 [estrutura do banco](docs/BANCO_DE_DADOS.md) e as
 [decisões de arquitetura](docs/arquitetura.md). Não há implantação pública neste mapa.
 
@@ -162,7 +163,13 @@ O padrão `sort=newest` mantém as publicações mais recentes primeiro.
 A ordem é aplicada antes da paginação, sem alterar os filtros. A consulta de vagas obtém o total e a página em uma única leitura SQLite, inclusive em páginas vazias. Requisições separadas podem observar publicações novas; não há snapshot entre páginas.
 
 A página inicial também oferece busca por cargo, empresa ou local e filtro por
-tipo de contrato. Use **Limpar** para voltar à lista completa. A busca consulta
+tipo de contrato, em páginas de 50 vagas. **Anterior** e **Próxima** mantêm os
+filtros ativos; o intervalo exibido e o total vêm dos cabeçalhos da API. A troca
+de página mantém o foco no resumo dos resultados. Uma nova busca ou **Limpar**
+volta à primeira página; **Atualizar vagas** ou **Tentar novamente** conserva a
+página solicitada. Se ela deixar de existir, a lista retorna à primeira página.
+O deslocamento máximo da API é 100.000; refine a busca se chegar a esse limite.
+A busca consulta
 as vagas cadastradas neste projeto; ela não reúne vagas de outras plataformas.
 No modo local, a inicialização com catálogo vazio insere quatro vagas demonstrativas
 em uma única operação SQLite; elas não representam oportunidades reais verificadas.

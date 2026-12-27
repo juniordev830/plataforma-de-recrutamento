@@ -7,6 +7,7 @@ O projeto combina interface HTML/JavaScript (`index.html`), API Node.js (`server
 - Instalar dependências conforme `package.json` e preparar variáveis locais usando `.env.example`.
 - Executar o script de testes configurado no projeto e corrigir falhas antes de trabalhar na interface.
 - Abrir o frontend e conferir, com dados fictícios, o fluxo candidato → vaga → candidatura.
+- Consultar 51 vagas fictícias em Chromium nas larguras 390 e 1366 px: validar 50 + 1 resultados, total, ordem, filtros, navegação pelo teclado, foco no resumo, ausência de rolagem horizontal, erro e tentativa na mesma página. O teste de frontend verifica ainda cabeçalhos inconsistentes, resposta antiga da paginação e retorno à primeira página após redução do catálogo.
 - Testar login inválido, token ausente e tentativa de acessar dados de outro candidato; o backend deve impedir acesso não autorizado.
 - Verificar publicação de vagas apenas para o perfil autorizado e os limites de tamanho dos dados recebidos. Usar vagas fictícias com campos compostos apenas por marcas/formatos, controles de apresentação ou pares UTF-16 inválidos; devem falhar antes de gravar. Testar o emoji na fronteira do resumo automático e prefixos invisíveis, preservando a descrição original.
 - Testar PDF/currículo apenas com arquivos de demonstração e validar tipo, tamanho e armazenamento antes de disponibilizar upload público.

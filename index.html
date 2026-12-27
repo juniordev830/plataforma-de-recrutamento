@@ -43,6 +43,9 @@
     .job-filters label{margin-top:0}
     .job-filters .btn{width:auto;margin:0;min-height:46px}
     .status{min-height:24px;margin:10px 0 0;font-size:.9rem}.status.error{color:var(--bad)}.status.success{color:var(--good)}
+    .job-pager{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}
+    .job-pager .btn{min-height:44px}
+    #jobs-page-status:focus{outline:3px solid var(--brand);outline-offset:3px}
     .application{padding:12px 0;border-top:1px solid var(--line)}.application:first-of-type{border-top:0}
     .empty{padding:24px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #cbd8e1;border-radius:14px}
     .hidden{display:none!important}footer{text-align:center;color:var(--muted);font-size:.85rem;padding:32px 0 12px}
@@ -94,7 +97,12 @@
             <button class="btn ghost" id="clear-job-filters" type="button">Limpar</button>
           </form>
           <p id="jobs-status" class="status" role="status" aria-live="polite"></p>
+          <p id="jobs-page-status" class="status" role="status" aria-live="polite" tabindex="-1"></p>
           <div id="jobs" class="jobs" aria-live="polite"><div class="empty">Carregando oportunidades…</div></div>
+          <nav id="jobs-pager" class="job-pager hidden" aria-label="Paginação das vagas">
+            <button id="jobs-prev" class="btn ghost" type="button" aria-controls="jobs" disabled>Anterior</button>
+            <button id="jobs-next" class="btn ghost" type="button" aria-controls="jobs" disabled>Próxima</button>
+          </nav>
           <section id="saved-jobs-section" class="hidden">
             <div class="section-head"><div><h2>Minhas vagas salvas</h2><div class="muted">Acesse novamente as vagas que você guardou</div></div></div>
             <p id="saved-jobs-status" class="status" role="status" aria-live="polite"></p>
@@ -153,6 +161,10 @@
     const $ = (id) => document.getElementById(id);
     const jobsContainer = $('jobs');
     let activeJobFilters = { q: '', type: '' };
+    const JOB_PAGE_SIZE = 50;
+    const MAX_JOB_OFFSET = 100000;
+    let jobOffset = 0;
+    let jobTotal = null;
     let jobRequestSequence = 0;
     let savedRequestSequence = 0;
     let applicationRequestSequence = 0;
@@ -186,7 +198,7 @@
       status.className = 'status' + (type ? ' ' + type : '');
     }
 
-    async function api(route, options = {}) {
+    async function api(route, options = {}, withHeaders = false) {
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       // Keep the token used by this request so an old 401 cannot close a newer session.
       const requestToken = accessToken;
@@ -203,7 +215,7 @@
           code: payload?.code,
         });
       }
-      return payload;
+      return withHeaders ? { payload, headers: response.headers } : payload;
     }
 
     function renderAccount() {
@@ -328,29 +340,81 @@
       }
     }
 
-    async function loadJobs() {
+    function paginationHeader(headers, name) {
+      const value = headers.get(name);
+      return typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : NaN;
+    }
+
+    function showJobPagination(total, length) {
+      jobTotal = total;
+      const summary = total === 0 ? '0 vagas.' :
+        'Mostrando ' + (jobOffset + 1) + '–' + (jobOffset + length) + ' de ' + total + (total === 1 ? ' vaga.' : ' vagas.');
+      const reachedLimit = jobOffset >= MAX_JOB_OFFSET && jobOffset + length < total;
+      $('jobs-page-status').textContent = summary + (reachedLimit ? ' Refine a busca para acessar mais resultados.' : '');
+      $('jobs-prev').disabled = jobOffset === 0;
+      $('jobs-next').disabled = jobOffset + length >= total || reachedLimit;
+      $('jobs-pager').classList.toggle('hidden', total <= JOB_PAGE_SIZE);
+    }
+
+    async function loadJobs(offset = jobOffset, focusResults = false) {
       const requestId = ++jobRequestSequence;
       const { q, type } = activeJobFilters;
+      jobOffset = offset;
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (type) params.set('type', type);
+      if (offset) params.set('offset', String(offset));
       const query = params.toString();
       jobsLoading = true;
+      jobTotal = null;
+      const pageStatus = $('jobs-page-status');
+      pageStatus.textContent = 'Carregando página de vagas…';
+      if (focusResults) pageStatus.focus();
+      $('jobs-prev').disabled = true;
+      $('jobs-next').disabled = true;
+      jobsContainer.setAttribute('aria-busy', 'true');
       jobsContainer.innerHTML = '<div class="empty">Carregando oportunidades…</div>';
       try {
-        const jobs = await api('/jobs' + (query ? '?' + query : ''));
-        if (requestId === jobRequestSequence) {
-          jobsLoading = false;
-          renderJobs(jobs, Boolean(q || type));
+        const { payload: jobs, headers } = await api('/jobs' + (query ? '?' + query : ''), {}, true);
+        if (requestId !== jobRequestSequence) return;
+        const total = paginationHeader(headers, 'x-total-count');
+        const limit = paginationHeader(headers, 'x-page-limit');
+        const receivedOffset = paginationHeader(headers, 'x-page-offset');
+        if (!Array.isArray(jobs) || !Number.isSafeInteger(total) || total < 0 ||
+            limit !== JOB_PAGE_SIZE || receivedOffset !== offset ||
+            jobs.length !== Math.max(0, Math.min(JOB_PAGE_SIZE, total - offset))) {
+          throw new Error('Resposta de paginação inválida.');
         }
+        // New requests are independent snapshots. If the catalogue shrank
+        // behind this page, restart at the first page with the same filters.
+        if (offset > 0 && offset >= total) {
+          await loadJobs(0);
+          return;
+        }
+        jobsLoading = false;
+        jobsContainer.setAttribute('aria-busy', 'false');
+        renderJobs(jobs, Boolean(q || type));
+        showJobPagination(total, jobs.length);
       } catch (error) {
         if (requestId !== jobRequestSequence) return;
         jobsLoading = false;
         visibleJobs = null;
+        jobsContainer.setAttribute('aria-busy', 'false');
+        pageStatus.textContent = 'Não foi possível carregar esta página de vagas.';
+        $('jobs-pager').classList.add('hidden');
         jobsContainer.innerHTML = '<div class="empty">' + escapeHtml(error.message) + ' <button class="link-button" id="retry-jobs" type="button">Tentar novamente</button></div>';
-        $('retry-jobs')?.addEventListener('click', loadJobs);
+        $('retry-jobs')?.addEventListener('click', () => loadJobs(offset, true));
       }
     }
+
+    $('jobs-prev').addEventListener('click', () => {
+      if (!jobsLoading && jobTotal !== null && jobOffset > 0) loadJobs(jobOffset - JOB_PAGE_SIZE, true);
+    });
+    $('jobs-next').addEventListener('click', () => {
+      if (!jobsLoading && jobTotal !== null && jobOffset + JOB_PAGE_SIZE < jobTotal && jobOffset < MAX_JOB_OFFSET) {
+        loadJobs(jobOffset + JOB_PAGE_SIZE, true);
+      }
+    });
 
     function syncApplicationButtons() {
       document.querySelectorAll('.apply').forEach((button) => {
@@ -485,12 +549,12 @@
     $('job-filter-form').addEventListener('submit', (event) => {
       event.preventDefault();
       activeJobFilters = { q: $('job-search-text').value.trim(), type: $('job-type').value };
-      loadJobs();
+      loadJobs(0);
     });
     $('clear-job-filters').addEventListener('click', () => {
       $('job-filter-form').reset();
       activeJobFilters = { q: '', type: '' };
-      loadJobs();
+      loadJobs(0);
     });
     function clearSession(message, tone = 'success') {
       accessToken = null; currentUser = null;
@@ -555,7 +619,7 @@
         }
       });
     });
-    $('refresh-jobs').addEventListener('click', loadJobs);
+    $('refresh-jobs').addEventListener('click', () => loadJobs());
     $('nav-jobs').addEventListener('click', () => $('jobs-heading').scrollIntoView({ behavior: 'smooth' }));
     $('nav-saved-jobs').addEventListener('click', () => {
       if (accessToken && currentUser?.role === 'candidate') {
