@@ -29,7 +29,7 @@ flowchart TD
         Quotas("SQLite de cotas<br/>request_limits · HMAC")
     end
     subgraph Recovery["Recuperação offline (servidor parado)"]
-        Backup("Validação e cópia privada<br/>scripts/local_backup.py")
+        Backup("Validação e cópia privada · restauração fora do backup<br/>scripts/local_backup.py")
         Snapshot("Novo diretório<br/>bancos · manifesto SHA-256")
     end
     DB -->|origem sem links| Backup
@@ -134,7 +134,7 @@ node --check server.js
 
 Para testar o fluxo no Chromium, execute `npx playwright install chromium` e `npm run test:e2e`. O teste cria uma vaga pela API de empresa e, pela interface, verifica o cadastro, a busca, as vagas salvas, a candidatura e o histórico.
 
-Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar cópias offline dos dois bancos sem substituir arquivos existentes. `python3 scripts/local_backup.py verify DIRETORIO_BACKUP` valida a integridade sem criar/restaurar arquivos; exige manifesto JSON inequívoco e versão inteira 1. A inicialização verifica os destinos dos dois bancos e dos arquivos auxiliares SQLite antes de abrir conexões: recusa nomes sobrepostos, links simbólicos, múltiplos links físicos e arquivos especiais. O modo `:memory:` não é aceito nesta configuração persistente (não será convertido em arquivo). Use diretórios privados existentes e confiáveis para caminhos personalizados; a inspeção não é atômica com a abertura. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O backup/restore também recusa bancos e manifestos com múltiplos links físicos ou links simbólicos e bancos sem as colunas mínimas exigidas; não criptografa os dados.
+Os testes usam um banco SQLite temporário e não devem alterar seu banco local. Os testes de backup exigem Python 3.11+ (configure `PYTHON` se necessário). Consulte [backup e recuperação local](docs/BACKUP_LOCAL.md) para criar cópias offline dos dois bancos sem substituir arquivos existentes. `python3 scripts/local_backup.py verify DIRETORIO_BACKUP` valida a integridade sem criar/restaurar arquivos; exige manifesto JSON inequívoco e versão inteira 1. A inicialização verifica os destinos dos dois bancos e dos arquivos auxiliares SQLite antes de abrir conexões: recusa nomes sobrepostos, links simbólicos, múltiplos links físicos e arquivos especiais. O modo `:memory:` não é aceito nesta configuração persistente (não será convertido em arquivo). Use diretórios privados existentes e confiáveis para caminhos personalizados; a inspeção não é atômica com a abertura. No Unix, os novos arquivos SQLite têm permissões privadas; revise permissões de dados legados e ACLs no Windows. O destino de restauração deve ficar fora do diretório de backup, inclusive quando acessado por um alias de caminho. O backup/restore também recusa bancos e manifestos com múltiplos links físicos ou links simbólicos e bancos sem as colunas mínimas exigidas; não criptografa os dados.
 
 ## Endpoints
 
