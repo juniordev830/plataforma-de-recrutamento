@@ -158,6 +158,11 @@ def main():
         if args.operation == "verify":
             print("Backup verificado; nenhum arquivo criado ou alterado.")
             return
+    if args.operation == "restore":
+        # Restoring inside the source would invalidate the strict member set.
+        # Resolve parent aliases too; the backup and new output must be separate.
+        if args.destination.resolve().is_relative_to(args.backup.resolve()):
+            raise ValueError("Restauração deve ficar fora do diretório de backup.")
     publish(sources, expected, args.destination, manifest=args.operation == "backup")
     print("Operação concluída em diretório novo; bancos originais preservados.")
 

@@ -97,6 +97,21 @@ class LocalBackup(unittest.TestCase):
         self.run_cli("restore", backup, restored, success=False)
         self.assertEqual((restored / "database.sqlite").read_bytes(), self.before[0])
 
+    def test_restore_cannot_change_backup_directory_structure(self):
+        backup = self.root / "backup"
+        self.run_cli("backup", self.data, self.limits, backup)
+        before = {p.name: p.read_bytes() for p in backup.iterdir()}
+        # A restore inside the source would invalidate its strict member set.
+        self.run_cli("restore", backup, backup / "restored", success=False)
+        self.assertEqual({p.name: p.read_bytes() for p in backup.iterdir()}, before)
+        if os.name == "posix":
+            alias = self.root / "backup-alias"
+            alias.symlink_to(backup, target_is_directory=True)
+            self.run_cli("restore", backup, alias / "restored", success=False)
+            self.assertEqual({p.name: p.read_bytes() for p in backup.iterdir()}, before)
+        self.run_cli("verify", backup)
+        self.run_cli("restore", backup, self.root / "restored")
+
     def test_verify_backup_without_writes(self):
         backup = self.root / "backup"
         self.run_cli("backup", self.data, self.limits, backup)

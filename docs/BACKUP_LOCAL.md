@@ -27,7 +27,7 @@ acesso e retenção definidos pelo operador. Não envie backups ao GitHub.
    conta. O comando `verify` confere a estrutura, o manifesto e a integridade
    dos dois bancos sem criar destino nem modificar arquivos. Não substitui um
    ensaio de restauração; pare a aplicação e utilize diretório privado.
-   Ambos os destinos devem ser diretórios **novos**. A cópia contém
+   Ambos os destinos devem ser diretórios **novos**. A restauração deve ficar fora do diretório de backup, inclusive quando um alias aponta para seu interior: assim o backup continua verificável. A cópia contém
    `database.sqlite` e `limits.sqlite`; configure a aplicação para abrir
    esses dois arquivos restaurados, sem substituir os originais.
 3. Mantenha a configuração e o segredo JWT em armazenamento separado e
