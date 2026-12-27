@@ -182,7 +182,7 @@ conectar-se à mesma instalação da aplicação e entrar na mesma conta. Se a c
 - A aplicação exige `JWT_SECRET` configurado com pelo menos 32 caracteres.
 - Tokens têm expiração e validação de emissor/audiência. Cada requisição autenticada deve enviar um único cabeçalho Authorization Bearer.
 - Senhas têm comprimento validado e são armazenadas com hash bcrypt.
-- Tipos de conta e entradas de vagas são validados no servidor.
+- Tipos de conta e entradas de vagas são validados no servidor. A publicação recusa título, local, descrição e campos textuais fornecidos sem conteúdo gráfico, Unicode malformado ou controles de apresentação proibidos; letras RTL, acentos e emojis válidos permanecem disponíveis. A descrição permite tabulação e quebras de linha. A prévia automática mantém até 120 unidades UTF-16 sem cortar um par substituto nem ficar invisível devido ao prefixo; a descrição completa permanece intacta.
 - A empresa da vaga e os dados de candidatura são derivados da identidade autenticada, não confiados ao corpo enviado pelo cliente.
 - Candidaturas repetidas para a mesma vaga são impedidas por índice único.
 - Corpo de requisição limitado, origens CORS configuráveis, CSP baseada nos hashes dos blocos da interface e respostas da API sem cache.

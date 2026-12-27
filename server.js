@@ -541,6 +541,28 @@ app.get('/api/jobs', limit('jobs-ip',120,60_000), async (req, res) => {
   }
 });
 
+// Validate text before SQLite encodes it: lone UTF-16 surrogates otherwise
+// become replacement characters, and format-only titles look like blank jobs.
+const jobGraphic = /[\p{L}\p{N}\p{P}\p{S}]/u;
+function validJobText(value, multiline = false) {
+  const controls = multiline
+    ? /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u
+    : /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
+  return typeof value === 'string' && value.isWellFormed() &&
+    jobGraphic.test(value) && !controls.test(value);
+}
+
+function jobPreview(description) {
+  // Keep the historical 120 UTF-16 unit limit without splitting a pair.
+  const truncate = text => {
+    const first = text.slice(0, 120);
+    return first.isWellFormed() ? first : first.slice(0, -1);
+  };
+  const preview = truncate(description);
+  // An invisible prefix must not make an otherwise valid description blank.
+  return jobGraphic.test(preview) ? preview : truncate(description.slice(description.search(jobGraphic)));
+}
+
 app.post('/api/jobs', authMiddleware, writeLimiter, async (req, res) => {
   try {
     const user = req.user;
@@ -549,16 +571,20 @@ app.post('/api/jobs', authMiddleware, writeLimiter, async (req, res) => {
     const type = typeof req.body?.type === 'string' ? req.body.type.trim() : '';
     const typeLabel = typeof req.body?.typeLabel === 'string' ? req.body.typeLabel.trim() : type;
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
-    const short = typeof req.body?.short === 'string' && req.body.short.trim() ? req.body.short.trim() : description.slice(0, 120);
+    const short = typeof req.body?.short === 'string' && req.body.short.trim() ? req.body.short.trim() : jobPreview(description);
     const company = typeof user.companyName === 'string' ? user.companyName.trim() : '';
 
     if (!['company', 'recruiter'].includes(user.role)) {
       return res.status(403).json({ message: 'Apenas empresas e recrutadores podem publicar vagas.' });
     }
-    if (!company) return res.status(400).json({ message: 'O cadastro da empresa precisa ser atualizado antes de publicar vagas.' });
-    if (!title || title.length > 160 || !location || location.length > JOB_LOCATION_MAX_LENGTH ||
+    if (!validJobText(user.companyName)) return res.status(400).json({ message: 'O cadastro da empresa precisa ser atualizado antes de publicar vagas.' });
+    if (!validJobText(req.body?.title) || title.length > 160 ||
+        !validJobText(req.body?.location) || location.length > JOB_LOCATION_MAX_LENGTH ||
         !['fulltime', 'parttime', 'contract', 'internship', 'temporary'].includes(type) ||
-        !description || description.length > 10000 || typeLabel.length > 80 || short.length > 300) {
+        !validJobText(req.body?.description, true) || description.length > 10000 ||
+        (typeof req.body?.typeLabel === 'string' && req.body.typeLabel.trim() && !validJobText(req.body.typeLabel)) ||
+        (typeof req.body?.short === 'string' && req.body.short.trim() && !validJobText(req.body.short, true)) ||
+        typeLabel.length > 80 || short.length > 300) {
       return res.status(400).json({ message: 'Dados da vaga inválidos ou incompletos.' });
     }
 
