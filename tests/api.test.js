@@ -502,6 +502,55 @@ test('operator can provision an existing company account', async () => {
   await assert.rejects(() => provisionCompany('missing@example.com', 'Empresa'));
 });
 
+async function fictionalCompanyPublisher() {
+  // Local fictional company fixture; no external registration or real person.
+  const candidate = await candidateFixture();
+  await new Promise((resolve, reject) => {
+    db.run("UPDATE users SET role = 'company', companyName = ? WHERE id = ?",
+      ['Empresa fictícia', candidate.id], error => error ? reject(error) : resolve());
+  });
+  return body => request('/api/jobs', { method: 'POST',
+    headers: { authorization: 'Bearer ' + candidate.token }, body: JSON.stringify(body) });
+}
+
+test('publication rejects malformed or invisible job text before writing', async () => {
+  const post = await fictionalCompanyPublisher();
+  const location = 'Local fictício unicode';
+  const job = { title: 'Vaga fictícia', location, type: 'fulltime', description: 'Descrição fictícia' };
+  const fixtures = [
+    { title: '\u200b' }, { location: '\u0301\ufe0f' }, { description: '\u2060\u00ad' },
+    { title: 'Vaga\ud800' }, { description: 'Descrição\udfff' },
+    { title: 'Vaga\u202e' }, { location: 'Local fictício\u0000' },
+    { typeLabel: '\u200b' }, { short: '\u0301' }, { short: 'Resumo\ud800' },
+  ];
+  for (const fixture of fixtures) {
+    const invalid = await post({ ...job, ...fixture });
+    assert.equal(invalid.status, 400, JSON.stringify(fixture));
+  }
+  const empty = await request('/api/jobs?' + new URLSearchParams({ location }));
+  assert.equal(empty.headers.get('x-total-count'), '0');
+});
+
+test('automatic job preview does not split a surrogate pair', async () => {
+  const post = await fictionalCompanyPublisher();
+  const location = 'Local fictício preview';
+  const job = { title: 'Vaga fictícia', location, type: 'fulltime' };
+  const prefix = 'a'.repeat(119);
+  const description = prefix + '👩‍💻 fictício\ntexto árabe العربية';
+  const valid = await post({ ...job, title: 'Vaga fictícia A\u0301 👩‍💻', description });
+  assert.equal(valid.status, 201);
+  const created = await valid.json();
+  assert.equal(created.description, description);
+  assert.equal(created.short, prefix);
+  const visible = await request('/api/jobs?' + new URLSearchParams({ location }));
+  assert.equal(visible.headers.get('x-total-count'), '1');
+  assert.equal((await visible.json())[0].short, prefix);
+  const invisiblePrefix = '\u200b'.repeat(120) + 'Descrição fictícia';
+  const fallback = await post({ ...job, description: invisiblePrefix });
+  assert.equal(fallback.status, 201);
+  assert.equal((await fallback.json()).short, 'Descrição fictícia');
+});
+
 test('security headers protect API responses and prevent framing of frontend', async () => {
   const api = await request('/api/health');
   assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
