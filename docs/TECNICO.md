@@ -86,9 +86,11 @@ Requer token de `candidate` e retorna apenas as candidaturas do próprio usuári
 
 ### Vagas salvas
 
+A interface filtra a lista confirmada no próprio navegador por substring de cargo, empresa ou local, com normalização de acentos e capitalização. O termo não é armazenado nem enviado à API; é zerado na troca de sessão. A contagem acessível só aparece quando a lista está confirmada. O filtro é exclusivamente sobre vagas que a própria conta salvou, sem afetar a busca geral, a ordem ou as associações no banco.
+
 As três rotas exigem token de `candidate` e usam a identidade autenticada:
 
-- `GET /api/saved-jobs` retorna somente as vagas salvas pela conta.
+- `GET /api/saved-jobs` retorna somente as vagas salvas pela conta. Com `limit` (1–100, padrão 50) ou `offset` (0–100.000, padrão 0), retorna uma página ordenada por data de salvamento e ID decrescentes. Cabeçalhos `X-Total-Count`, `X-Page-Limit` e `X-Page-Offset` correspondem à mesma leitura SQLite, inclusive em páginas vazias; consultas inválidas retornam 400. Sem parâmetros, mantém lista completa. Não há snapshot entre requisições.
 - `PUT /api/saved-jobs/{jobId}` salva uma vaga existente; repetir a chamada não cria duplicata.
 - `DELETE /api/saved-jobs/{jobId}` remove a associação da própria conta; repetir a remoção retorna 204.
 
@@ -116,7 +118,7 @@ A suíte cobre health check, validação de cadastro, bloqueio de acesso sem aut
 - Hash de senhas e validação básica de entrada.
 - Limite de 1 MB para corpos HTTP.
 - CORS configurável por lista de origens.
-- Cabeçalhos HTTP básicos: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` e `Cache-Control: no-store` em respostas `/api/*`. CSP e TLS exigem definição apropriada à implantação e ao frontend.
+- Cabeçalhos HTTP básicos: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` e `Cache-Control: no-store` em todas as respostas do namespace `/api`, inclusive a raiz, erros de autenticação/validação e variantes de maiúsculas/minúsculas que o Express aceita. CSP e TLS exigem definição apropriada à implantação e ao frontend.
 - Limitador em memória de 20 tentativas por IP em uma janela de 15 minutos nos endpoints públicos de cadastro e login.
 - Verificação de papel para operações protegidas. A cada requisição protegida, o backend consulta a conta no SQLite e usa seu papel atual, rejeitando tokens de contas excluídas; mudar o papel não deixa permissões antigas ativas até a expiração do JWT.
 - Candidaturas associadas à identidade autenticada e a vagas existentes.

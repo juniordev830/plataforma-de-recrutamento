@@ -40,6 +40,9 @@
     .job :is(h3,p), .application { overflow-wrap: anywhere; }
     button:focus-visible { outline: 3px solid #116983; outline-offset: 3px; }
     .hero button:focus-visible { outline-color: white; }
+    .saved-search{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+    .saved-search > div{flex:1 1 200px;min-width:0}
+    .saved-search .btn{min-height:44px}
     .job-filters label{margin-top:0}
     .job-filters .btn{width:auto;margin:0;min-height:46px}
     .status{min-height:24px;margin:10px 0 0;font-size:.9rem}.status.error{color:var(--bad)}.status.success{color:var(--good)}
@@ -105,6 +108,17 @@
           </nav>
           <section id="saved-jobs-section" class="hidden">
             <div class="section-head"><div><h2>Minhas vagas salvas</h2><div class="muted">Acesse novamente as vagas que você guardou</div></div></div>
+            <div class="saved-search" role="search" aria-label="Buscar nas vagas salvas">
+              <div><label for="saved-job-search">Filtrar vagas salvas por cargo, empresa ou local</label>
+                <input id="saved-job-search" type="search" maxlength="120" autocomplete="off" aria-controls="saved-jobs" disabled /></div>
+              <div><label for="saved-job-type">Tipo de contrato</label><select id="saved-job-type" aria-controls="saved-jobs" disabled>
+                <option value="">Todos</option><option value="fulltime">Tempo integral</option>
+                <option value="parttime">Meio período</option><option value="contract">Contrato</option>
+                <option value="internship">Estágio</option><option value="temporary">Temporário</option>
+              </select></div>
+              <button id="clear-saved-job-search" class="btn ghost" type="button" disabled>Limpar filtros</button>
+            </div>
+            <p id="saved-job-count" class="status" role="status" aria-live="polite"></p>
             <p id="saved-jobs-status" class="status" role="status" aria-live="polite"></p>
             <div id="saved-jobs" class="jobs" aria-live="polite"></div>
           </section>
@@ -271,11 +285,39 @@
         : 'Nenhuma vaga disponível no momento. Volte em breve.');
     }
 
+    function normalizedSavedSearch(value) {
+      return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    }
+
+    function renderSavedSearch() {
+      const input = $('saved-job-search');
+      const ready = Boolean(accessToken && currentUser?.role === 'candidate' && !savedLoading && savedKnown);
+      input.disabled = !ready;
+      $('saved-job-type').disabled = !ready;
+      $('clear-saved-job-search').disabled = !ready;
+      $('saved-job-count').textContent = '';
+      if (!ready) return;
+      const query = normalizedSavedSearch(input.value);
+      const type = $('saved-job-type').value;
+      const matches = savedJobs.filter(job =>
+        (!type || job.type === type) &&
+        (!query || [job.title, job.company, job.location].some(field => normalizedSavedSearch(field).includes(query)))
+      );
+      $('saved-job-count').textContent = matches.length + ' de ' + savedJobs.length + ' vagas salvas.';
+      renderJobList($('saved-jobs'), matches, savedJobs.length === 0
+        ? 'Você ainda não salvou nenhuma vaga.'
+        : 'Nenhuma vaga salva corresponde à busca.');
+    }
+
+    function resetSavedSearch() {
+      $('saved-job-search').value = '';
+      $('saved-job-type').value = '';
+      renderSavedSearch();
+    }
+
     function refreshSavedViews() {
       if (!jobsLoading && visibleJobs !== null) renderJobs(visibleJobs, visibleJobsFiltered);
-      if (accessToken && currentUser?.role === 'candidate' && !savedLoading && savedKnown) {
-        renderJobList($('saved-jobs'), savedJobs, 'Você ainda não salvou nenhuma vaga.');
-      }
+      renderSavedSearch();
     }
 
     async function loadSavedJobs() {
@@ -302,7 +344,7 @@
         savedKnown = false;
         $('saved-jobs').textContent = 'Use Vagas salvas para tentar novamente.';
         setJobsStatus('Não foi possível atualizar as vagas salvas.', 'error', 'saved-jobs-status');
-        if (!jobsLoading && visibleJobs !== null) renderJobs(visibleJobs, visibleJobsFiltered);
+        refreshSavedViews();
       }
     }
 
@@ -507,6 +549,7 @@
         syncApplicationButtons();
         savedRequestSequence++;
         savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false; savedKnown = false;
+        resetSavedSearch();
         $('saved-jobs-section').classList.add('hidden');
         $('saved-jobs').textContent = '';
         renderAccount();
@@ -562,6 +605,7 @@
       pendingApplications.clear();
       syncApplicationButtons();
       savedJobs = []; savedJobIds = new Set(); pendingSaves = new Set(); savedLoading = false; savedKnown = false;
+      resetSavedSearch();
       $('saved-jobs-section').classList.add('hidden');
       $('saved-jobs').textContent = '';
       setJobsStatus('');
@@ -590,6 +634,17 @@
         while (offset !== null) {
           const page = await api('/privacy/export?offset=' + offset);
           if (version !== sessionVersion) return;
+          // A malformed or mismatched page must not produce a partial download
+          // or repeat the same request until the export quota is exhausted.
+          if (!page || typeof page.profile?.name !== 'string' ||
+              page.profile.email !== currentUser.email ||
+              !Array.isArray(page.applications) || page.applications.length > 100 ||
+              !Array.isArray(page.savedJobs) || page.savedJobs.length > 100 ||
+              (page.nextOffset !== null &&
+                (page.nextOffset !== offset + 100 || !Number.isSafeInteger(page.nextOffset) ||
+                  (page.applications.length !== 100 && page.savedJobs.length !== 100)))) {
+            throw new Error('Resposta de exportação inválida. Tente novamente.');
+          }
           result.profile = page.profile;
           result.applications.push(...page.applications);
           result.savedJobs.push(...page.savedJobs);
@@ -621,6 +676,12 @@
     });
     $('refresh-jobs').addEventListener('click', () => loadJobs());
     $('nav-jobs').addEventListener('click', () => $('jobs-heading').scrollIntoView({ behavior: 'smooth' }));
+    $('saved-job-search').addEventListener('input', renderSavedSearch);
+    $('saved-job-type').addEventListener('change', renderSavedSearch);
+    $('clear-saved-job-search').addEventListener('click', () => {
+      resetSavedSearch();
+      $('saved-job-search').focus();
+    });
     $('nav-saved-jobs').addEventListener('click', () => {
       if (accessToken && currentUser?.role === 'candidate') {
         loadSavedJobs();

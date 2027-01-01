@@ -335,6 +335,41 @@ test('saved jobs require authentication and remain isolated between candidates',
   assert.equal(remaining, 0, 'saved jobs must be removed with the user');
 });
 
+test('saved jobs optional pagination is bounded, stable and private', async () => {
+  const alice = await candidateFixture();
+  const bob = await candidateFixture();
+  const aliceHeaders = { authorization: `Bearer ${alice.token}` };
+  const bobHeaders = { authorization: `Bearer ${bob.token}` };
+  const jobs = await (await request('/api/jobs')).json();
+  const ids = jobs.slice(0, 3).map(job => job.id).sort((a, b) => b - a);
+  assert.equal(ids.length, 3);
+  for (const id of ids) {
+    await new Promise((resolve, reject) => db.run(
+      'INSERT INTO saved_jobs (userId, jobId, createdAt) VALUES (?, ?, ?)',
+      [alice.id, id, '2026-01-01 00:00:00'], error => error ? reject(error) : resolve()));
+  }
+  const response = await request('/api/saved-jobs?limit=2&offset=0', { headers: aliceHeaders });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Total-Count'), '3');
+  assert.equal(response.headers.get('X-Page-Limit'), '2');
+  assert.equal(response.headers.get('X-Page-Offset'), '0');
+  assert.deepEqual((await response.json()).map(job => job.id), ids.slice(0, 2));
+  const second = await request('/api/saved-jobs?limit=2&offset=2', { headers: aliceHeaders });
+  assert.deepEqual((await second.json()).map(job => job.id), ids.slice(2));
+  const empty = await request('/api/saved-jobs?offset=3', { headers: aliceHeaders });
+  assert.equal(empty.headers.get('X-Total-Count'), '3');
+  assert.equal(empty.headers.get('X-Page-Limit'), '50');
+  assert.deepEqual(await empty.json(), []);
+  const privatePage = await request('/api/saved-jobs?limit=2', { headers: bobHeaders });
+  assert.equal(privatePage.headers.get('X-Total-Count'), '0');
+  assert.deepEqual(await privatePage.json(), []);
+  const legacy = await request('/api/saved-jobs', { headers: aliceHeaders });
+  assert.deepEqual((await legacy.json()).map(job => job.id), ids);
+  for (const query of ['limit=0', 'limit=101', 'limit=2&limit=1', 'offset=-1', 'offset=100001', 'offset=1e2']) {
+    assert.equal((await request('/api/saved-jobs?' + query, { headers: aliceHeaders })).status, 400, query);
+  }
+});
+
 test('registration rejects weak passwords and unsupported roles', async () => {
   const weakPassword = await request('/api/register', {
     method: 'POST',
@@ -565,6 +600,24 @@ test('security headers protect API responses and prevent framing of frontend', a
   const unauthenticated = await request('/api/applications');
   assert.equal(unauthenticated.status, 401);
   assert.equal(unauthenticated.headers.get('cache-control'), 'no-store');
+});
+
+test('all API case variants and error responses prohibit cache storage', async () => {
+  const owner = await candidateFixture();
+  const headers = { Authorization: 'Bearer ' + owner.token };
+  for (const [endpoint, options, status] of [
+    ['/API/privacy/export', { headers }, 200],
+    ['/aPi/saved-jobs', { headers }, 200],
+    ['/API/applications', {}, 401],
+    ['/API/missing', {}, 404],
+    ['/API', {}, 404],
+    ['/API/register', { method: 'POST', body: '{' }, 400]
+  ]) {
+    const response = await request(endpoint, options);
+    assert.equal(response.status, status, endpoint);
+    assert.equal(response.headers.get('cache-control'), 'no-store', endpoint);
+    await response.arrayBuffer();
+  }
 });
 
 test('revoked company role is not retained through an older signed JWT', async () => {
