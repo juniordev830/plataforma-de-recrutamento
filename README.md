@@ -13,11 +13,11 @@ API e interface demonstrativa para conectar candidatos, empresas e recrutadores.
 ```mermaid
 flowchart TD
     subgraph UI["Interface local"]
-        Browser("Cadastro, vagas paginadas, candidaturas e sessão<br/>index.html")
-        SavedState("Vagas salvas: estado confirmado<br/>bloqueio em falha de consulta ou confirmação")
+        Browser("Cadastro, vagas paginadas, candidaturas, exportação validada e sessão<br/>index.html")
+        SavedState("Vagas salvas: estado confirmado<br/>busca e tipo local; bloqueio em falha")
     end
     subgraph HTTP["API Express"]
-        Routes("Rotas, validação e paginação consistente<br/>server.js")
+        Routes("Rotas, no-store, validação e paginação consistente<br/>server.js")
         Auth("Bearer e JWT<br/>bearer-auth.js · server.js")
         Limits("Limites de requisições<br/>rate-limits.js")
         Transport("Política de transporte<br/>transport-security.js")
@@ -146,7 +146,7 @@ Os testes usam um banco SQLite temporário e não devem alterar seu banco local.
 | POST | `/api/login` | Público | Autenticar usuário |
 | GET | `/api/jobs` | Público | Listar vagas |
 | POST | `/api/jobs` | Empresa/recrutador | Publicar vaga |
-| GET | `/api/saved-jobs` | Candidato | Listar suas vagas salvas |
+| GET | `/api/saved-jobs` | Candidato | Listar suas vagas salvas, com paginação opcional |
 | PUT | `/api/saved-jobs/{jobId}` | Candidato | Salvar uma vaga |
 | DELETE | `/api/saved-jobs/{jobId}` | Candidato | Remover uma vaga salva |
 | POST | `/api/applications` | Candidato | Candidatar-se usando `jobId` |
@@ -179,7 +179,8 @@ Em `NODE_ENV=production`, a criação de exemplos é desativada obrigatoriamente
 existentes: uma instalação de demonstração não deve ser reaproveitada como base
 de produção sem revisão de dados. Use um banco novo para dados reais.
 
-Após entrar como candidato, use **Salvar vaga** e acesse **Vagas salvas**.
+Após entrar como candidato, use **Salvar vaga** e acesse **Vagas salvas**. Use a busca por cargo, empresa ou local para filtrar somente as vagas da sua lista, sem distinguir acentos ou maiúsculas. Combine a busca com o tipo de contrato (por exemplo, estágio). Limpar filtros restaura a lista completa. A filtragem ocorre no navegador, não envia o termo à API nem altera os favoritos, mostra a quantidade de resultados e é limpa ao sair da conta. Durante atualização ou falha, os controles ficam indisponíveis até uma consulta bem-sucedida.
+Clientes da API podem consultar `/api/saved-jobs?limit=20&offset=0` (limite 1–100, deslocamento 0–100.000). O total privado da conta e os limites vêm dos cabeçalhos X-Total-Count, X-Page-Limit e X-Page-Offset, inclusive quando a página está vazia. A ordem usa data de salvamento decrescente e ID da vaga decrescente para desempate. Cada página e seu total compartilham uma leitura SQLite, mas entre requisições a lista pode mudar. Sem parâmetros, a listagem permanece completa para a interface existente.
 As vagas ficam vinculadas à conta no banco SQLite da aplicação; sair do
 navegador não as apaga. Para acessá-las em outro dispositivo, é preciso
 conectar-se à mesma instalação da aplicação e entrar na mesma conta. Se a consulta de vagas salvas falhar ou a confirmação de salvar/remover se perder (mesmo que a gravação tenha ocorrido), a interface bloqueia salvar/remover até uma nova consulta bem-sucedida pelo botão **Vagas salvas**. O erro aparece nessa seção; a confirmação de uma alteração já gravada continua visível na lista principal.
@@ -192,9 +193,9 @@ conectar-se à mesma instalação da aplicação e entrar na mesma conta. Se a c
 - Tipos de conta e entradas de vagas são validados no servidor. A publicação recusa título, local, descrição e campos textuais fornecidos sem conteúdo gráfico, Unicode malformado ou controles de apresentação proibidos; letras RTL, acentos e emojis válidos permanecem disponíveis. A descrição permite tabulação e quebras de linha. A prévia automática mantém até 120 unidades UTF-16 sem cortar um par substituto nem ficar invisível devido ao prefixo; a descrição completa permanece intacta.
 - A empresa da vaga e os dados de candidatura são derivados da identidade autenticada, não confiados ao corpo enviado pelo cliente.
 - Candidaturas repetidas para a mesma vaga são impedidas por índice único.
-- Corpo de requisição limitado, origens CORS configuráveis, CSP baseada nos hashes dos blocos da interface e respostas da API sem cache.
+- Corpo de requisição limitado, origens CORS configuráveis, CSP baseada nos hashes dos blocos da interface e respostas da API com `Cache-Control: no-store`, inclusive erros e variantes de maiúsculas/minúsculas do prefixo `/api`.
 - Cotas persistidas em SQLite; consulte [limites e condições](docs/RATE_LIMITING.md).
-- Token em memória no navegador (recarregar exige novo login); logout revoga a sessão apresentada. Ao sair ou expirar a sessão, a interface limpa os campos de acesso e descarta respostas pendentes de exportação, sem bloquear o download da conta seguinte. Arquivos já baixados e dados armazenados pelo gerenciador de senhas do navegador não são apagados.
+- Token em memória no navegador (recarregar exige novo login); logout revoga a sessão apresentada. Ao sair ou expirar a sessão, a interface limpa os campos de acesso e descarta respostas pendentes de exportação, sem bloquear o download da conta seguinte. Páginas de exportação com cursor repetido ou inválido, perfil incompatível ou coleções fora do formato esperado são recusadas, sem gerar download parcial. Arquivos já baixados e dados armazenados pelo gerenciador de senhas do navegador não são apagados.
 - Em modo de cadastro verificado, confirmação por e-mail depende de SMTP configurado. Não envie dados reais durante os testes.
 
 Estas medidas melhoram a segurança básica, mas não representam uma auditoria completa nem tornam o sistema automaticamente pronto para produção.

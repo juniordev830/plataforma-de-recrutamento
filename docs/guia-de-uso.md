@@ -50,7 +50,7 @@ Essas vagas vêm do banco SQLite da aplicação (inclusive exemplos adicionados 
 
 ## 4. Salvar vagas e enviar candidaturas
 
-- Clique em **Salvar vaga** para associar a vaga à sua conta. Acesse **Vagas salvas** para vê-la ou removê-la. Se houver falha na consulta ou perda da confirmação de salvar ou remover, as ações de salvar/remover ficam indisponíveis: acesse **Vagas salvas** novamente para recuperar a lista antes de alterar seu estado.
+- Clique em **Salvar vaga** para associar a vaga à sua conta. Acesse **Vagas salvas** para vê-la ou removê-la. Digite cargo, empresa ou local no filtro dessa seção para localizar uma vaga guardada; Combine com **Tipo de contrato**; **Limpar filtros** recupera toda a lista. A consulta é local, não muda as vagas e não envia o texto ao servidor. Se houver falha na consulta ou perda da confirmação de salvar ou remover, as ações de salvar/remover ficam indisponíveis: acesse **Vagas salvas** novamente para recuperar a lista antes de alterar seu estado.
 - Clique em **Candidatar-se** após entrar como candidato. O servidor usa o identificador da vaga e os dados da conta autenticada.
 - Acesse **Minhas candidaturas** para consultar os registros da sua conta.
 - A plataforma evita candidaturas duplicadas para a mesma vaga e candidato.

@@ -57,6 +57,23 @@ test('candidato encontra, salva e acompanha a candidatura à vaga publicada', as
   await expect(job).toBeVisible();
   await job.getByRole('button', { name: 'Salvar vaga' }).click();
   await expect(page.locator('#saved-jobs')).toContainText(title);
+  // General-catalog and private-favorites controls have distinct accessible names.
+  await expect(page.getByLabel('Cargo, empresa ou local')).toHaveCount(1);
+  await expect(page.getByLabel('Tipo de contrato')).toHaveCount(1);
+  const savedSearch = page.getByLabel('Buscar nos favoritos por título, organização ou região', { exact: true });
+  const savedType = page.getByLabel('Contrato das vagas salvas', { exact: true });
+  await expect(savedSearch).toBeEnabled();
+  await savedSearch.fill('sem resultado fictício');
+  await expect(page.locator('#saved-job-count')).toHaveText('0 de 1 vagas salvas.');
+  await savedSearch.fill(title);
+  await savedType.selectOption('internship');
+  await expect(page.locator('#saved-job-count')).toHaveText('0 de 1 vagas salvas.');
+  await savedType.selectOption('fulltime');
+  await expect(page.locator('#saved-job-count')).toHaveText('1 de 1 vagas salvas.');
+  await page.locator('#clear-saved-job-search').click();
+  await expect(savedSearch).toHaveValue('');
+  await expect(savedType).toHaveValue('');
+  await expect(page.locator('#saved-jobs')).toContainText(title);
 
   await job.getByRole('button', { name: 'Candidatar-se' }).click();
   await expect(page.locator('#jobs-status')).toHaveText('Candidatura enviada com sucesso.');

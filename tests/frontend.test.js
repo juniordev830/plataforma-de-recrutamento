@@ -510,3 +510,140 @@ test('nova busca invalida página pendente e volta ao primeiro resultado', async
   assert.doesNotMatch(page.element('jobs').innerHTML, /Vaga fictícia 51/);
   assert.equal(page.element('jobs-pager').classList.contains('hidden'), true);
 });
+
+test('exportação rejeita página com cursor repetido sem iniciar nova consulta', async () => {
+  const page = createPage();
+  await loginCandidate(page, { id: 3, title: 'Vaga fictícia' });
+  const pending = page.element('export-profile').handlers.click();
+  const count = page.requests.length;
+  page.reply(count - 1, { profile: { name: 'Exemplo', email: 'ana@example.com' },
+    applications: [], savedJobs: [], nextOffset: 0 });
+  await flush();
+  // Resolve unintended requests on the old implementation so RED cannot hang.
+  if (page.requests.length > count) page.reply(count, { message: 'Cursor repetido' }, false);
+  await pending;
+  assert.equal(page.requests.length, count);
+  assert.equal(page.element('export-profile').disabled, false);
+  assert.match(page.element('profile-status').textContent, /Resposta de exportação inválida/);
+});
+
+test('exportação não baixa páginas com dados incompatíveis com a sessão ou coleções inválidas', async () => {
+  for (const malformed of [
+    { profile: { name: 'Outra pessoa', email: 'other@example.test' } },
+    { applications: {} },
+    { savedJobs: Array.from({ length: 101 }, () => ({})) },
+    { nextOffset: 200 },
+    { nextOffset: 100 } // A página não está cheia; o cursor pularia dados.
+  ]) {
+    const page = createPage();
+    await loginCandidate(page, { id: 3, title: 'Vaga fictícia' });
+    const pending = page.element('export-profile').handlers.click();
+    const count = page.requests.length;
+    page.reply(count - 1, { profile: { name: 'Ana', email: 'ana@example.com' },
+      applications: [], savedJobs: [], nextOffset: null, ...malformed });
+    await pending;
+    assert.equal(page.requests.length, count);
+    assert.equal(page.element('export-profile').disabled, false);
+    assert.match(page.element('profile-status').textContent, /Resposta de exportação inválida/);
+  }
+});
+
+test('busca privada nas vagas salvas ignora acentos e não envia consultas à API', async () => {
+  const a = { id: 3, title: 'Engenharia de Software', company: 'Exemplo', location: 'São Paulo', type: 'fulltime' };
+  const b = { id: 4, title: 'Dev Web', company: 'Equipe fictícia', location: 'Natal', type: 'fulltime' };
+  const page = createPage();
+  await loginCandidate(page, a);
+  assert.match(html, /<label for="saved-job-search">/);
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [a, b]);
+  await flush();
+  const count = page.requests.length;
+  const input = page.element('saved-job-search');
+  input.value = '  SAO paulo ';
+  input.handlers.input();
+  assert.match(page.element('saved-jobs').innerHTML, /Engenharia de Software/);
+  assert.doesNotMatch(page.element('saved-jobs').innerHTML, /Dev Web/);
+  assert.match(page.element('saved-job-count').textContent, /1 de 2/);
+  assert.equal(page.requests.length, count);
+  assert.doesNotMatch(page.element('jobs').innerHTML, /Dev Web/);
+  input.value = 'sem resultado';
+  input.handlers.input();
+  assert.match(page.element('saved-jobs').innerHTML, /Nenhuma vaga salva corresponde/);
+  assert.match(page.element('saved-job-count').textContent, /0 de 2/);
+  page.element('clear-saved-job-search').handlers.click();
+  assert.equal(input.value, '');
+  assert.match(page.element('saved-jobs').innerHTML, /Dev Web/);
+  assert.match(page.element('saved-job-count').textContent, /2 de 2/);
+  input.value = 'Natal';
+  input.handlers.input();
+  page.element('logout').handlers.click();
+  assert.equal(input.value, '');
+  assert.equal(page.element('saved-job-count').textContent, '');
+  assert.equal(input.disabled, true);
+});
+
+test('busca das vagas salvas respeita atualização e recuperação de falha', async () => {
+  const job = { id: 3, title: 'Dev Java', company: 'Exemplo', location: 'Remoto', type: 'fulltime' };
+  const page = createPage();
+  await loginCandidate(page, job);
+  const input = page.element('saved-job-search');
+  input.value = 'Java';
+  input.handlers.input();
+  page.element('nav-saved-jobs').handlers.click();
+  assert.equal(input.disabled, true);
+  assert.equal(page.element('saved-job-count').textContent, '');
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), { message: 'Erro fictício' }, false, 503);
+  await flush();
+  assert.equal(input.disabled, true);
+  assert.equal(page.element('saved-job-count').textContent, '');
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [job]);
+  await flush();
+  assert.equal(input.disabled, false);
+  assert.match(page.element('saved-jobs').innerHTML, /Dev Java/);
+  assert.match(page.element('saved-job-count').textContent, /1 de 1/);
+});
+
+test('tipo de contrato combina com busca privada, não altera favoritos e é limpo na saída', async () => {
+  const a = { id: 11, title: 'Dev Web', company: 'Equipe', location: 'Natal', type: 'fulltime' };
+  const b = { id: 12, title: 'Dev Web estágio', company: 'Equipe', location: 'Natal', type: 'internship' };
+  const c = { id: 13, title: 'Dev Java estágio', company: 'Equipe', location: 'Natal', type: 'internship' };
+  const page = createPage();
+  await loginCandidate(page, a);
+  assert.match(html, /<label for="saved-job-type">/);
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [a,b,c]);
+  await flush();
+  const count = page.requests.length;
+  const type = page.element('saved-job-type');
+  type.value = 'internship';
+  type.handlers.change();
+  assert.match(page.element('saved-job-count').textContent, /2 de 3/);
+  assert.doesNotMatch(page.element('saved-jobs').innerHTML, /data-job-id="11"/);
+  const input = page.element('saved-job-search');
+  input.value = 'web';
+  input.handlers.input();
+  assert.match(page.element('saved-job-count').textContent, /1 de 3/);
+  assert.match(page.element('saved-jobs').innerHTML, /data-job-id="12"/);
+  assert.doesNotMatch(page.element('saved-jobs').innerHTML, /data-job-id="13"/);
+  page.element('clear-saved-job-search').handlers.click();
+  assert.equal(type.value, '');
+  assert.match(page.element('saved-job-count').textContent, /3 de 3/);
+  type.value = 'contract';
+  type.handlers.change();
+  assert.match(page.element('saved-job-count').textContent, /0 de 3/);
+  assert.equal(page.requests.length, count);
+  page.element('nav-saved-jobs').handlers.click();
+  assert.equal(type.disabled,true);
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), {message:'falha fictícia'},false,503);
+  await flush();
+  assert.equal(type.disabled,true);
+  page.element('nav-saved-jobs').handlers.click();
+  page.reply(page.requests.findLastIndex(r => r.url === '/api/saved-jobs'), [a,b,c]);
+  await flush();
+  assert.equal(type.disabled,false);
+  assert.match(page.element('saved-job-count').textContent, /0 de 3/);
+  page.element('logout').handlers.click();
+  assert.equal(type.value,'');
+  assert.equal(type.disabled,true);
+});

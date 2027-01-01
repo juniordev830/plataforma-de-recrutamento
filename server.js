@@ -65,7 +65,11 @@ app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('X-Frame-Options', 'DENY');
   res.set('Referrer-Policy', 'no-referrer');
-  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+});
+// Match the same case-insensitive namespace as the Express API routes.
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   next();
 });
 app.use(requireSecureTransport);
@@ -617,6 +621,34 @@ function requireCandidate(req, res, next) {
 
 app.get('/api/saved-jobs', authMiddleware, requireCandidate, async (req, res) => {
   try {
+    const { limit, offset } = req.query;
+    if (limit !== undefined || offset !== undefined) {
+      const pageLimit = parsePageParameter(limit, 50);
+      const pageOffset = parsePageParameter(offset, 0);
+      if (!Number.isSafeInteger(pageLimit) || pageLimit < 1 || pageLimit > 100 ||
+          !Number.isSafeInteger(pageOffset) || pageOffset < 0 || pageOffset > 100000) {
+        return res.status(400).json({ message: 'Paginação inválida.' });
+      }
+      // Both page and count use the same read snapshot, including empty pages.
+      const rows = await all(`
+        WITH page AS (
+          SELECT jobs.*, saved_jobs.createdAt AS savedAt
+          FROM saved_jobs JOIN jobs ON jobs.id = saved_jobs.jobId
+          WHERE saved_jobs.userId = ?
+          ORDER BY saved_jobs.createdAt DESC, jobs.id DESC LIMIT ? OFFSET ?
+        ), total AS (
+          SELECT COUNT(*) AS count FROM saved_jobs
+          JOIN jobs ON jobs.id = saved_jobs.jobId WHERE saved_jobs.userId = ?
+        )
+        SELECT total.count AS __total, page.*
+        FROM total LEFT JOIN page ON 1=1 ORDER BY page.savedAt DESC, page.id DESC
+      `, [req.user.id, pageLimit, pageOffset, req.user.id]);
+      res.set('X-Total-Count', String(rows[0].__total));
+      res.set('X-Page-Limit', String(pageLimit));
+      res.set('X-Page-Offset', String(pageOffset));
+      return res.json(rows.filter(row => row.id !== null).map(({ __total, ...row }) => row));
+    }
+    // Preserve the legacy unpaged response for the existing interface.
     const jobs = await all(`
       SELECT jobs.*, saved_jobs.createdAt AS savedAt
       FROM saved_jobs JOIN jobs ON jobs.id = saved_jobs.jobId
